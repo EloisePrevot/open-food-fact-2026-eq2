@@ -39,9 +39,7 @@ class CsvRecordExtractor(RawRecordExtractor):
                 if not any(values):
                     continue
                 if len(values) != len(headers):
-                    raise ValueError(
-                        f"Invalid record width in {artifact.relative_path} at record {ordinal}."
-                    )
+                    raise ValueError(f"Invalid record width in {artifact.relative_path} at record {ordinal}.")
 
                 yield RawRecord(ordinal=ordinal, payload=dict(zip(headers, values, strict=True)))
 
@@ -90,9 +88,7 @@ class TsvRecordExtractor(CsvRecordExtractor):
                 if not any(values):
                     continue
                 if len(values) != len(headers):
-                    raise ValueError(
-                        f"Invalid record width in {artifact.relative_path} at record {ordinal}."
-                    )
+                    raise ValueError(f"Invalid record width in {artifact.relative_path} at record {ordinal}.")
                 count += 1
                 progress.update(source_file.buffer.tell(), count)
                 yield RawRecord(ordinal=ordinal, payload=dict(zip(headers, values, strict=True)))
@@ -106,7 +102,7 @@ class JsonArrayRecordExtractor(RawRecordExtractor):
         with artifact.path.open("rb") as source_file:
             for ordinal, payload in enumerate(ijson.items(source_file, "item"), start=1):
                 if not isinstance(payload, dict):
-                    raise ValueError(
+                    raise TypeError(
                         f"Expected a JSON object in {artifact.relative_path} at record {ordinal}."
                     )
 

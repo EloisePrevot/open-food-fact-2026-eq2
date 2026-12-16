@@ -57,8 +57,6 @@ def french_recipe_types(raw: dict) -> list[str]:
     la même liste, ce qui rend les types comparables.
     """
     courses = {course.casefold() for course in text_list(raw.get("course_list"))}
-    matched = [
-        french for course, french in _COURSE_TO_TYPE.items() if course in courses
-    ]
+    matched = [french for course, french in _COURSE_TO_TYPE.items() if course in courses]
     ordered = [recipe_type for recipe_type in RECIPE_TYPES if recipe_type in matched]
     return ordered or [_DEFAULT_TYPE]

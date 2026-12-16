@@ -17,6 +17,7 @@ import ca.ulaval.glo4003.application.recipes.model.RecipeDetailDocument.RecipeIn
 import ca.ulaval.glo4003.application.recipes.model.RecipeDocument;
 import ca.ulaval.glo4003.application.search.RecipeSearchRepository;
 import ca.ulaval.glo4003.application.search.TextEmbedder;
+import ca.ulaval.glo4003.application.search.model.RecipeSearchFilter;
 import ca.ulaval.glo4003.application.search.model.ScoredRecipe;
 import ca.ulaval.glo4003.application.shared.InvalidRequestException;
 import ca.ulaval.glo4003.application.shared.NotFoundException;
@@ -77,7 +78,8 @@ class RecipeServiceTest {
   @Test
   void givenDescription_whenSearching_thenRecipesAreOrderedBySimilarity() {
     when(textEmbedder.embed("souper d'hiver")).thenReturn(VECTOR);
-    when(recipeSearchRepository.searchSimilar(VECTOR, Optional.empty(), 2))
+    when(recipeSearchRepository.searchSimilar(
+            VECTOR, new RecipeSearchFilter(Optional.empty(), List.of(), Optional.empty()), 2))
         .thenReturn(
             List.of(new ScoredRecipe("recipe:stew", 0.9), new ScoredRecipe("recipe:soup", 0.7)));
     when(recipeRepository.findByIds(List.of("recipe:stew", "recipe:soup")))
@@ -90,6 +92,22 @@ class RecipeServiceTest {
         .extracting(recipe -> recipe.identifiant)
         .containsExactly("recipe:stew", "recipe:soup");
     assertThat(recipes).extracting(recipe -> recipe.score).containsExactly(0.9, 0.7);
+  }
+
+  @Test
+  void givenConstraintsInDescription_whenSearching_thenTheyFilterTheSearch() {
+    RecipeSearchFilter filter =
+        new RecipeSearchFilter(Optional.of("Soupe"), List.of("sansGluten"), Optional.of(30));
+    when(textEmbedder.embed("soupe")).thenReturn(VECTOR);
+    when(recipeSearchRepository.searchSimilar(VECTOR, filter, 2))
+        .thenReturn(List.of(new ScoredRecipe("recipe:soup", 0.7)));
+    when(recipeRepository.findByIds(List.of("recipe:soup"))).thenReturn(List.of(SOUP));
+
+    List<RecipeSummaryDto> recipes =
+        recipeService.searchRecipes(request("Soupe", "soupe sans gluten en moins de 30 minutes", 2))
+            .recettes;
+
+    assertThat(recipes).extracting(recipe -> recipe.identifiant).containsExactly("recipe:soup");
   }
 
   @Test
@@ -142,7 +160,14 @@ class RecipeServiceTest {
             List.of("Chop.", "Simmer."));
     when(recipeRepository.findDetailById("recipe:soup")).thenReturn(Optional.of(detail));
     ProductDocument carrotProduct =
-        new ProductDocument("off:carrot", "Carottes bio", false, "A", 1, List.of("Bonduelle"));
+        new ProductDocument(
+            "off:carrot",
+            "Carottes bio",
+            List.of("Carottes bio"),
+            false,
+            "A",
+            1,
+            List.of("Bonduelle"));
     when(ingredientMatchingService.recommendProducts(
             eq("carrot"), any(ProductPreferences.class), eq(Optional.empty()), eq(3)))
         .thenReturn(List.of(new ScoredProductDocument(0.95, carrotProduct)));
@@ -163,6 +188,31 @@ class RecipeServiceTest {
         .extracting(product -> product.marque)
         .containsExactly("Bonduelle");
     assertThat(response.ingredientsSansCorrespondance).containsExactly("a pinch of salt");
+  }
+
+  @Test
+  void givenRequestedBrand_whenCooking_thenMatchingBrandIsDisplayed() {
+    when(recipeRepository.findDetailById("recipe:soup"))
+        .thenReturn(
+            Optional.of(
+                new RecipeDetailDocument(
+                    "recipe:soup",
+                    "Soup",
+                    "A warm soup",
+                    List.of("soup"),
+                    List.of(new RecipeIngredient("ketchup", "ketchup", "1 cup ketchup")),
+                    List.of("Simmer."))));
+    ProductDocument ketchup =
+        new ProductDocument(
+            "off:k", "Ketchup", List.of("Ketchup"), false, "d", 4, List.of("De Ruijter", "Heinz"));
+    when(ingredientMatchingService.recommendProducts(any(), any(), any(), eq(3)))
+        .thenReturn(List.of(new ScoredProductDocument(0.9, ketchup)));
+    CookRequestDto request = cookRequest("recipe:soup", 3);
+    request.marque = "heinz";
+
+    CookResponseDto response = recipeService.cook(request);
+
+    assertThat(response.ingredients.get(0).produits.get(0).marque).isEqualTo("Heinz");
   }
 
   @Test

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
@@ -19,16 +19,21 @@ from load.stratified_sample import category_of, resolve_limit, stratified_sample
 from transform.transform import DOCUMENT_SOURCES, PRODUCT, RECIPE, DocumentSource
 from transform.values import NUTRI_SCORE_GRADES
 
-COLLECTIONS = {RECIPE: "recipes", PRODUCT: "ingredients"}
-EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-VECTOR_SIZE = 384
-BATCH_SIZE = 64
+UNNAMED_VECTOR = ""
+KEYWORD_MODEL = "qdrant/bm25"
+KEYWORD_LANGUAGE = "french"
+BATCH_SIZE = 256
+EMBED_BATCH_SIZE = 16
 FINGERPRINT_FIELD = "empreinte"
 SCROLL_SIZE = 10_000
 PURGE_BATCH_SIZE = 1_000
 
 PAYLOAD_INDEXES = {
-    RECIPE: {"type": models.PayloadSchemaType.KEYWORD},
+    RECIPE: {
+        "type": models.PayloadSchemaType.KEYWORD,
+        "regimes": models.PayloadSchemaType.KEYWORD,
+        "minutesTotales": models.PayloadSchemaType.INTEGER,
+    },
     PRODUCT: {
         "produitDeBase": models.PayloadSchemaType.BOOL,
         "marques": models.PayloadSchemaType.KEYWORD,
@@ -39,25 +44,96 @@ PAYLOAD_INDEXES = {
 
 
 @dataclass(frozen=True)
+class EmbeddingSpec:
+    model: str
+    size: int
+    passage_prefix: str = ""
+    query_prefix: str = ""
+
+
+@dataclass(frozen=True)
+class CollectionSpec:
+    name: str
+    embedding: EmbeddingSpec
+    dense_fields: Mapping[str, str]
+    keyword_vector: str | None = None
+    keyword_field: str | None = None
+    constraint_fields: tuple[str, ...] = ()
+
+    @property
+    def text_fields(self) -> tuple[str, ...]:
+        fields = [*self.dense_fields.values(), self.keyword_field]
+        return tuple(dict.fromkeys(name for name in fields if name))
+
+    @property
+    def is_unnamed(self) -> bool:
+        return list(self.dense_fields) == [UNNAMED_VECTOR] and self.keyword_vector is None
+
+    @property
+    def version(self) -> str:
+        return " ".join(
+            (self.embedding.model, *self.dense_fields, self.keyword_vector or "", *self.constraint_fields)
+        )
+
+    def dense_sizes(self) -> dict[str, int]:
+        return {name: self.embedding.size for name in self.dense_fields}
+
+    def sparse_names(self) -> set[str]:
+        return {self.keyword_vector} if self.keyword_vector else set()
+
+
+SPECS = {
+    RECIPE: CollectionSpec(
+        name="recipes",
+        embedding=EmbeddingSpec("intfloat/multilingual-e5-large", 1024, "passage: ", "query: "),
+        dense_fields={UNNAMED_VECTOR: "text"},
+        constraint_fields=("regimes", "minutesTotales"),
+    ),
+    PRODUCT: CollectionSpec(
+        name="ingredients",
+        embedding=EmbeddingSpec("sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", 384),
+        dense_fields={"nom": "nameText", "texte": "text"},
+        keyword_vector="mots",
+        keyword_field="nameText",
+    ),
+}
+COLLECTIONS = {kind: spec.name for kind, spec in SPECS.items()}
+
+
+def keyword_document(text: str) -> Any:
+    return models.Document(text=text, model=KEYWORD_MODEL, options={"language": KEYWORD_LANGUAGE})
+
+
+@dataclass(frozen=True)
 class PreparedPoint:
     id: str
-    text: str
+    texts: dict[str, str]
     payload: dict[str, Any]
 
     def has_same_text(self, existing_payload: dict[str, Any] | None) -> bool:
-        return existing_payload is not None and existing_payload.get(FINGERPRINT_FIELD) == self.payload[FINGERPRINT_FIELD]
+        return (
+            existing_payload is not None
+            and existing_payload.get(FINGERPRINT_FIELD) == self.payload[FINGERPRINT_FIELD]
+        )
 
 
-def _prepare(collection: str, point: dict[str, Any]) -> PreparedPoint:
+def _prepare(spec: CollectionSpec, point: dict[str, Any]) -> PreparedPoint:
+    texts = {name: point[name] for name in spec.text_fields}
     return PreparedPoint(
-        id=str(uuid5(NAMESPACE_URL, f"{collection}:{point['id']}")),
-        text=point["text"],
-        payload={**point["payload"], FINGERPRINT_FIELD: _fingerprint(point["text"])},
+        id=str(uuid5(NAMESPACE_URL, f"{spec.name}:{point['id']}")),
+        texts=texts,
+        payload={**point["payload"], FINGERPRINT_FIELD: _fingerprint(spec, texts)},
     )
 
 
-def _fingerprint(text: str) -> str:
-    return hashlib.sha256(f"{EMBEDDING_MODEL}\n{text}".encode()).hexdigest()[:16]
+def _fingerprint(spec: CollectionSpec, texts: dict[str, str]) -> str:
+    return hashlib.sha256("\n".join((spec.embedding.model, *texts.values())).encode()).hexdigest()[:16]
+
+
+def _dense_sizes(vectors: Any) -> dict[str, int]:
+    if isinstance(vectors, models.VectorParams):
+        return {UNNAMED_VECTOR: vectors.size}
+    return {name: params.size for name, params in (vectors or {}).items()}
 
 
 def _overwrites(points: list[PreparedPoint]) -> list[models.OverwritePayloadOperation]:
@@ -70,37 +146,49 @@ def _overwrites(points: list[PreparedPoint]) -> list[models.OverwritePayloadOper
 
 
 class QdrantDataStore:
-    def __init__(self, client: QdrantClient, embedding_model: Any | None = None) -> None:
+    def __init__(self, client: QdrantClient, embedding_factory: Any | None = None) -> None:
         self.client = client
-        self.embedding_model = embedding_model or TextEmbedding(model_name=EMBEDDING_MODEL)
+        self._embedding_factory = embedding_factory or TextEmbedding
+        self._models: dict[str, Any] = {}
         self._loaded_ids: defaultdict[str, set[str]] = defaultdict(set)
 
     def ensure_collections(self) -> None:
         existing = {collection.name for collection in self.client.get_collections().collections}
-        for kind, name in COLLECTIONS.items():
-            if name not in existing:
-                self._create_collection(name)
-            self._create_payload_indexes(name, PAYLOAD_INDEXES[kind])
+        for kind, spec in SPECS.items():
+            if spec.name in existing and not self._has_layout(spec):
+                self.client.delete_collection(collection_name=spec.name)
+                existing.discard(spec.name)
+            if spec.name not in existing:
+                self._create_collection(spec)
+            self._create_payload_indexes(spec.name, PAYLOAD_INDEXES[kind])
+
+    def _has_layout(self, spec: CollectionSpec) -> bool:
+        params = self.client.get_collection(spec.name).config.params
+        same_dense = _dense_sizes(params.vectors) == spec.dense_sizes()
+        return same_dense and set(params.sparse_vectors or {}) == spec.sparse_names()
 
     def upsert(self, kind: str, points: Iterable[dict[str, Any]]) -> Counter:
-        collection = COLLECTIONS[kind]
+        spec = SPECS[kind]
         stats = Counter(vectorises=0, inchanges=0)
-        with tqdm(desc=f"Indexation {collection}", unit="docs") as progress:
+        with tqdm(desc=f"Indexation {spec.name}", unit="docs") as progress:
             for batch in batched(points, BATCH_SIZE):
-                stats.update(self._upsert_batch(collection, [_prepare(collection, point) for point in batch]))
+                stats.update(self._upsert_batch(spec, [_prepare(spec, point) for point in batch]))
                 progress.update(len(batch))
         return stats
 
-    def _upsert_batch(self, collection: str, points: list[PreparedPoint]) -> Counter:
+    def _upsert_batch(self, spec: CollectionSpec, points: list[PreparedPoint]) -> Counter:
+        collection = spec.name
         existing = self._existing_payloads(collection, points)
         to_embed = [point for point in points if not point.has_same_text(existing.get(point.id))]
         to_refresh = [
             point for point in points if point not in to_embed and existing[point.id] != point.payload
         ]
         if to_embed:
-            self.client.upsert(collection_name=collection, points=self._embed(to_embed))
+            self.client.upsert(collection_name=collection, points=self._embed(spec, to_embed))
         if to_refresh:
-            self.client.batch_update_points(collection_name=collection, update_operations=_overwrites(to_refresh))
+            self.client.batch_update_points(
+                collection_name=collection, update_operations=_overwrites(to_refresh)
+            )
         self._loaded_ids[collection].update(point.id for point in points)
         return Counter(vectorises=len(to_embed), inchanges=len(points) - len(to_embed))
 
@@ -159,8 +247,15 @@ class QdrantDataStore:
     def search_recipes(
         self, description: str, *, limit: int = 10, recipe_type: str | None = None
     ) -> models.QueryResponse:
+        spec = SPECS[RECIPE]
         conditions = [_match("type", recipe_type)] if recipe_type else []
-        return self._search(RECIPE, description, conditions, limit)
+        return self.client.query_points(
+            collection_name=spec.name,
+            query=self._query_vector(spec, description),
+            query_filter=_filter(conditions),
+            limit=limit,
+            with_payload=True,
+        )
 
     def search_products(
         self,
@@ -172,34 +267,45 @@ class QdrantDataStore:
         nutri_score_min: str | None = None,
         nova_max: int | None = None,
     ) -> models.QueryResponse:
-        conditions = product_conditions(basic_food, brand, nutri_score_min, nova_max)
-        return self._search(PRODUCT, ingredient, conditions, limit)
-
-    def _search(
-        self, kind: str, query: str, conditions: list[models.FieldCondition], limit: int
-    ) -> models.QueryResponse:
+        spec = SPECS[PRODUCT]
+        query_filter = _filter(product_conditions(basic_food, brand, nutri_score_min, nova_max))
+        vector = self._query_vector(spec, ingredient)
+        prefetch = [
+            models.Prefetch(query=vector, using=name, filter=query_filter, limit=limit)
+            for name in spec.dense_fields
+        ]
+        prefetch.append(
+            models.Prefetch(
+                query=keyword_document(ingredient),
+                using=spec.keyword_vector,
+                filter=query_filter,
+                limit=limit,
+            )
+        )
         return self.client.query_points(
-            collection_name=COLLECTIONS[kind],
-            query=self._vector(query),
-            query_filter=models.Filter(must=conditions) if conditions else None,
+            collection_name=spec.name,
+            prefetch=prefetch,
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
             limit=limit,
             with_payload=True,
         )
 
-    def _create_collection(self, name: str) -> None:
+    def _create_collection(self, spec: CollectionSpec) -> None:
         # Vecteurs et index HNSW stockés sur disque (memory-map) plutôt qu'en RAM.
-        # Le conteneur partage ~8 Gio avec la JVM, Postgres, Mongo et le modèle
-        # d'embeddings ; garder ~65 000 vecteurs 384-D hors du tas évite un
+        # Le conteneur partage ~8 Gio avec la JVM, Postgres, Mongo et les modèles
+        # d'embeddings ; garder ~67 000 points vectoriels hors du tas évite un
         # dépassement mémoire (OOM) à l'indexation, au prix d'une latence accrue,
         # acceptable pour une preuve de concept.
+        dense = {name: _dense_params(size) for name, size in spec.dense_sizes().items()}
         self.client.create_collection(
-            collection_name=name,
-            vectors_config=models.VectorParams(
-                size=VECTOR_SIZE,
-                distance=models.Distance.COSINE,
-                on_disk=True,
-                hnsw_config=models.HnswConfigDiff(on_disk=True),
-            ),
+            collection_name=spec.name,
+            vectors_config=dense[UNNAMED_VECTOR] if spec.is_unnamed else dense,
+            sparse_vectors_config={
+                name: models.SparseVectorParams(
+                    modifier=models.Modifier.IDF, index=models.SparseIndexParams(on_disk=True)
+                )
+                for name in spec.sparse_names()
+            },
         )
 
     def _create_payload_indexes(self, name: str, indexes: dict[str, models.PayloadSchemaType]) -> None:
@@ -208,15 +314,49 @@ class QdrantDataStore:
                 collection_name=name, field_name=field, field_schema=schema, wait=True
             )
 
-    def _embed(self, points: list[PreparedPoint]) -> list[models.PointStruct]:
-        vectors = self.embedding_model.embed([point.text for point in points])
+    def _embed(self, spec: CollectionSpec, points: list[PreparedPoint]) -> list[models.PointStruct]:
+        dense = {
+            name: self._embed_texts(spec.embedding, [point.texts[text_field] for point in points])
+            for name, text_field in spec.dense_fields.items()
+        }
         return [
-            models.PointStruct(id=point.id, vector=vector.tolist(), payload=point.payload)
-            for point, vector in zip(points, vectors, strict=True)
+            models.PointStruct(
+                id=point.id, vector=_point_vector(spec, dense, index, point), payload=point.payload
+            )
+            for index, point in enumerate(points)
         ]
 
-    def _vector(self, text: str) -> list[float]:
-        return next(iter(self.embedding_model.embed([text]))).tolist()
+    def _embed_texts(self, embedding: EmbeddingSpec, texts: list[str]) -> list[list[float]]:
+        # Trier par longueur regroupe des textes de taille voisine dans chaque lot et
+        # réduit le remplissage (padding) que le modèle calcule pour rien.
+        order = sorted(range(len(texts)), key=lambda index: len(texts[index]))
+        vectors = self._model(embedding).embed(
+            [embedding.passage_prefix + texts[index] for index in order], batch_size=EMBED_BATCH_SIZE
+        )
+        result: list[list[float]] = [[] for _ in texts]
+        for index, vector in zip(order, vectors, strict=True):
+            result[index] = vector.tolist()
+        return result
+
+    def _query_vector(self, spec: CollectionSpec, text: str) -> list[float]:
+        embedding = spec.embedding
+        return next(iter(self._model(embedding).embed([embedding.query_prefix + text]))).tolist()
+
+    def _model(self, embedding: EmbeddingSpec) -> Any:
+        if embedding.model not in self._models:
+            self._models[embedding.model] = self._embedding_factory(model_name=embedding.model)
+        return self._models[embedding.model]
+
+
+def _point_vector(
+    spec: CollectionSpec, dense: dict[str, list[list[float]]], index: int, point: PreparedPoint
+) -> Any:
+    if spec.is_unnamed:
+        return dense[UNNAMED_VECTOR][index]
+    vector: dict[str, Any] = {name: vectors[index] for name, vectors in dense.items()}
+    if spec.keyword_vector and spec.keyword_field:
+        vector[spec.keyword_vector] = keyword_document(point.texts[spec.keyword_field])
+    return vector
 
 
 def product_conditions(
@@ -263,7 +403,7 @@ def load_source(
     skip_up_to_date: bool = False,
 ) -> dict[str, int]:
     source_limit = resolve_limit(source.kind, limit)
-    state = requested_state(connections.postgres, source.raw_source, source_limit, EMBEDDING_MODEL)
+    state = requested_state(connections.postgres, source.raw_source, source_limit, SPECS[source.kind].version)
     if skip_up_to_date and is_up_to_date(store.load_state(source.kind, source.label), state):
         print(f"Qdrant : {source.label} déjà à jour, ignoré")
         return {"dejaAJour": 1}
@@ -288,9 +428,20 @@ def _load(
 
 
 def _skipped_collections(summary: dict[str, dict[str, int]]) -> set[str]:
-    return {
-        COLLECTIONS[source.kind] for source in DOCUMENT_SOURCES if "dejaAJour" in summary[source.label]
-    }
+    return {COLLECTIONS[source.kind] for source in DOCUMENT_SOURCES if "dejaAJour" in summary[source.label]}
+
+
+def _dense_params(size: int) -> models.VectorParams:
+    return models.VectorParams(
+        size=size,
+        distance=models.Distance.COSINE,
+        on_disk=True,
+        hnsw_config=models.HnswConfigDiff(on_disk=True),
+    )
+
+
+def _filter(conditions: list[models.FieldCondition]) -> models.Filter | None:
+    return models.Filter(must=conditions) if conditions else None
 
 
 def _match(key: str, value: Any) -> models.FieldCondition:

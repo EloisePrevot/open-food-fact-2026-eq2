@@ -59,10 +59,7 @@ def _translate_scalar_fields(
         return documents
     translations = translate_to_french([text for _, text in requests])
     by_position = _group_by_document(requests, translations)
-    return [
-        _apply(document, index, fields, by_position)
-        for index, document in enumerate(documents)
-    ]
+    return [_apply(document, index, fields, by_position) for index, document in enumerate(documents)]
 
 
 def _translate_ingredients(documents: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -102,9 +99,7 @@ def _translatable_name(ingredient: Any) -> bool:
     )
 
 
-def _french_ingredient(
-    ingredient: dict[str, Any], french_by_name: dict[str, str]
-) -> dict[str, Any]:
+def _french_ingredient(ingredient: dict[str, Any], french_by_name: dict[str, str]) -> dict[str, Any]:
     original = ingredient.get("nom")
     french = french_by_name.get(original) if isinstance(original, str) else None
     if french is None:
@@ -124,9 +119,7 @@ def _collect_requests(
     return requests
 
 
-def _group_by_document(
-    requests: list[tuple[int, str]], translations: list[str]
-) -> dict[int, dict[str, str]]:
+def _group_by_document(requests: list[tuple[int, str]], translations: list[str]) -> dict[int, dict[str, str]]:
     grouped: dict[int, dict[str, str]] = {}
     for (index, original), translated in zip(requests, translations):
         grouped.setdefault(index, {})[original] = translated

@@ -69,7 +69,9 @@ _ONLY_FRUITS_PERCENT = 100
 _NO_FRUITS_OR_VEGETABLES_PERCENT = 0
 
 
-def cnf_nutri_score(group_id: str, english_name: str, nutrients: dict[str, dict[str, Any]]) -> NutriScore | None:
+def cnf_nutri_score(
+    group_id: str, english_name: str, nutrients: dict[str, dict[str, Any]]
+) -> NutriScore | None:
     """``nutrients`` : valeurs pour 100 g indexées par symbole FCEN (``KJ``, ``TSUG``, ``NA``…)."""
     name = english_name.casefold()
     category = cnf_food_category(group_id, name)

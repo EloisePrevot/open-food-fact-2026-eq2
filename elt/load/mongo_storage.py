@@ -14,11 +14,13 @@ from load.load_state import LoadState, is_up_to_date, requested_state
 from load.progress import CountProgress
 from load.stratified_sample import category_of, resolve_limit, stratified_sample
 from load.translation_reuse import PREVIOUS_TRANSLATION_FIELDS, reuse_translations
+from off_storage import saved_groups
 from transform.french_fields import fill_french_fields
 from transform.transform import DOCUMENT_SOURCES, PRODUCT, RECIPE, DocumentSource
 
 COLLECTIONS = {RECIPE: "recipes", PRODUCT: "products"}
 STATE_COLLECTION = "etat_chargements"
+GROUPS_FIELD = "groupes"
 BATCH_SIZE = 1_000
 
 
@@ -75,8 +77,12 @@ class MongoDataStore:
         cursor = self._database[collection].find({"_id": {"$in": ids}}, PREVIOUS_TRANSLATION_FIELDS)
         return {previous["_id"]: previous for previous in cursor}
 
-    def purge_stale(self, collection: str, source: str, loaded_at: str) -> int:
-        stale = {"source": source, "_meta.chargeLe": {"$ne": loaded_at}}
+    def purge_stale(
+        self, collection: str, source: str, loaded_at: str, groups: list[int] | None = None
+    ) -> int:
+        stale: dict[str, Any] = {"source": source, "_meta.chargeLe": {"$ne": loaded_at}}
+        if groups is not None:
+            stale["refBrut.groupe"] = {"$in": groups}
         return self._database[collection].delete_many(stale).deleted_count
 
     def count(self, collection: str, source: str) -> int:
@@ -85,10 +91,17 @@ class MongoDataStore:
     def load_state(self, label: str) -> LoadState | None:
         return LoadState.from_dict(self._database[STATE_COLLECTION].find_one({"_id": label}))
 
-    def save_load_state(self, label: str, state: LoadState, loaded_at: str) -> None:
-        self._database[STATE_COLLECTION].replace_one(
-            {"_id": label}, {**state.to_dict(), "chargeLe": loaded_at}, upsert=True
-        )
+    def loaded_groups(self, label: str) -> dict[int, str]:
+        saved = self._database[STATE_COLLECTION].find_one({"_id": label}) or {}
+        return {int(group): fingerprint for group, fingerprint in (saved.get(GROUPS_FIELD) or {}).items()}
+
+    def save_load_state(
+        self, label: str, state: LoadState, loaded_at: str, groups: dict[int, str] | None = None
+    ) -> None:
+        document = {**state.to_dict(), "chargeLe": loaded_at}
+        if groups:
+            document[GROUPS_FIELD] = {str(group): fingerprint for group, fingerprint in groups.items()}
+        self._database[STATE_COLLECTION].replace_one({"_id": label}, document, upsert=True)
 
 
 def run_mongo_loads(
@@ -113,12 +126,39 @@ def load_source(
 ) -> dict[str, int]:
     source_limit = resolve_limit(source.kind, limit)
     state = requested_state(connections.postgres, source.raw_source, source_limit)
-    if skip_up_to_date and is_up_to_date(store.load_state(source.label), state):
+    loaded = store.load_state(source.label)
+    if skip_up_to_date and is_up_to_date(loaded, state):
         print(f"MongoDB : {source.label} déjà à jour, ignoré")
         return {"dejaAJour": 1}
-    stats = _load(connections, store, source, source_limit, loaded_at)
-    store.save_load_state(source.label, state, loaded_at)
+    groups = saved_groups(connections.postgres) if source.group_documents else {}
+    changed = _changed_groups(store, source, loaded, source_limit, groups)
+    if changed is None:
+        stats = _load(connections, store, source, source_limit, loaded_at)
+    else:
+        stats = _load_groups(connections, store, source, changed, loaded_at)
+    store.save_load_state(source.label, state, loaded_at, groups)
     return stats
+
+
+def _changed_groups(
+    store: MongoDataStore,
+    source: DocumentSource,
+    loaded: LoadState | None,
+    limit: int | None,
+    groups: dict[int, str],
+) -> list[int] | None:
+    """Groupes à recharger, ou ``None`` quand un rechargement complet s'impose.
+
+    Le rechargement par groupes exige un chargement précédent complet (sans
+    limite) dont on connaît les empreintes : un échantillon stratifié dépend de
+    l'ensemble des produits et ne peut pas être mis à jour morceau par morceau.
+    """
+    previous = store.loaded_groups(source.label)
+    if not groups or not previous or limit is not None or loaded is None or loaded.limit is not None:
+        return None
+    return sorted(
+        group for group in previous.keys() | groups.keys() if previous.get(group) != groups.get(group)
+    )
 
 
 def _load(
@@ -144,9 +184,25 @@ def _load(
     return dict(stats)
 
 
-def _source_row_total(
-    connections: DatabaseConnections, source: DocumentSource, limit: int | None
-) -> int:
+def _load_groups(
+    connections: DatabaseConnections,
+    store: MongoDataStore,
+    source: DocumentSource,
+    groups: list[int],
+    loaded_at: str,
+) -> dict[str, int]:
+    print(f"MongoDB : {source.label}, {len(groups)} groupes modifiés...")
+    collection = COLLECTIONS[source.kind]
+    stats: Counter = Counter(groupesRecharges=len(groups))
+    documents = source.group_documents(connections.postgres, stats, groups) if groups else iter(())
+    stats["charges"] = store.upsert(collection, source.kind, documents, loaded_at, stats=stats)
+    stats["supprimes"] = store.purge_stale(collection, source.source, loaded_at, groups)
+    stats["total"] = store.count(collection, source.source)
+    print(f"{source.label} : {dict(stats)}")
+    return dict(stats)
+
+
+def _source_row_total(connections: DatabaseConnections, source: DocumentSource, limit: int | None) -> int:
     """Estime le nombre de documents à charger pour afficher une progression.
 
     Le total exact après filtrage n'est pas connu d'avance ; on prend le nombre
@@ -154,16 +210,11 @@ def _source_row_total(
     défaut une valeur neutre. La progression reste indicative mais utile pour
     estimer la durée restante.
     """
-    stored = connections.mongo_database[COLLECTIONS[source.kind]].count_documents(
-        {"source": source.source}
-    )
+    stored = connections.mongo_database[COLLECTIONS[source.kind]].count_documents({"source": source.source})
     if limit:
         return min(stored, limit) if stored else limit
     return stored or 1
 
 
 def _replace(document: dict[str, Any], loaded_at: str) -> ReplaceOne:
-    return ReplaceOne(
-        {"_id": document["_id"]}, {**document, "_meta": {"chargeLe": loaded_at}}, upsert=True
-    )
-
+    return ReplaceOne({"_id": document["_id"]}, {**document, "_meta": {"chargeLe": loaded_at}}, upsert=True)

@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from qdrant_client import QdrantClient
 
-from load.qdrant_storage import COLLECTIONS, EMBEDDING_MODEL
+from load.qdrant_storage import COLLECTIONS, SPECS
 
 MANIFEST_FILE = "manifest.json"
 DOWNLOAD_CHUNK_SIZE = 1 << 20
@@ -17,7 +17,9 @@ DOWNLOAD_CHUNK_SIZE = 1 << 20
 
 def export_snapshots(client: QdrantClient, qdrant_url: str, directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
-    collections = {name: export_collection(client, qdrant_url, name, directory) for name in COLLECTIONS.values()}
+    collections = {
+        name: export_collection(client, qdrant_url, name, directory) for name in COLLECTIONS.values()
+    }
     manifest = directory / MANIFEST_FILE
     manifest.write_text(json.dumps(_manifest(client, collections), indent=2), encoding="utf-8")
     return manifest
@@ -46,7 +48,7 @@ def _download(url: str, target: Path) -> None:
 def _manifest(client: QdrantClient, collections: dict[str, dict]) -> dict:
     return {
         "qdrantVersion": client.info().version,
-        "modeleEmbedding": EMBEDDING_MODEL,
+        "modelesEmbedding": {spec.name: spec.embedding.model for spec in SPECS.values()},
         "creeLe": datetime.now(UTC).isoformat(),
         "collections": collections,
     }

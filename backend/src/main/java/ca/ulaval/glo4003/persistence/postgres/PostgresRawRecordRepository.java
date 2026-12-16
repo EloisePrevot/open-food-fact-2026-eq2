@@ -29,7 +29,8 @@ public class PostgresRawRecordRepository implements RawRecordRepository {
 
   private static final String FIND_OFF_PRODUCT_PAYLOAD =
       """
-      SELECT (to_jsonb(product) - 'record_ordinal')::text AS payload FROM off_products product
+      SELECT (to_jsonb(product) - 'record_ordinal' - 'groupe')::text AS payload
+      FROM off_products product
       WHERE record_ordinal = ?
       """;
 

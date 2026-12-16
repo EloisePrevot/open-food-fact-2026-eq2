@@ -7,9 +7,7 @@ import unicodedata
 def ingredient_key(value: str) -> str:
     folded = value.casefold().replace("œ", "oe").replace("æ", "ae")
     normalized = unicodedata.normalize("NFKD", folded)
-    without_marks = "".join(
-        character for character in normalized if not unicodedata.combining(character)
-    )
+    without_marks = "".join(character for character in normalized if not unicodedata.combining(character))
     return re.sub(r"[^a-z0-9]+", "-", without_marks).strip("-")
 
 

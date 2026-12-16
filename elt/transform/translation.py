@@ -93,9 +93,7 @@ def _model() -> tuple[object, _Encoder]:
     # L'ELT partage son conteneur avec la JVM et un modèle d'embeddings déjà
     # résident : on contraint CTranslate2 à un seul fil et on décharge le modèle
     # de la mémoire entre les tranches pour éviter un dépassement (OOM, code 137).
-    translator = ctranslate2.Translator(
-        str(directory), device="cpu", inter_threads=1, intra_threads=1
-    )
+    translator = ctranslate2.Translator(str(directory), device="cpu", inter_threads=1, intra_threads=1)
     tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(tokenizer_path))
     return translator, tokenizer
 

@@ -21,9 +21,7 @@ _CNF_UTF8_FILENAMES = {
 }
 
 
-def get_raw_artifacts(
-    source_names: Sequence[str], settings: Settings | None = None
-) -> Iterator[RawArtifact]:
+def get_raw_artifacts(source_names: Sequence[str], settings: Settings | None = None) -> Iterator[RawArtifact]:
     """Retourne uniquement les artefacts CNF, Kaggle et OFF autorisés à l’ingestion."""
     configured_settings = settings or Settings.from_environment()
 
@@ -65,11 +63,6 @@ def _get_kaggle_artifact(raw_directory: Path) -> RawArtifact:
 
 def _get_off_artifact(off_file: Path, raw_directory: Path) -> RawArtifact:
     """Open Food Facts complet (monde entier) : aucun filtre à cette étape."""
-    if not off_file.is_file():
-        raise FileNotFoundError(
-            f"Open Food Facts TSV not found: {off_file}. "
-            "Set ELT_OFF_FILE to the downloaded TSV path."
-        )
     try:
         relative_path = off_file.relative_to(raw_directory).as_posix()
     except ValueError:

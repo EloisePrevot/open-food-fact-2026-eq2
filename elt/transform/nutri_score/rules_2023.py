@@ -69,9 +69,7 @@ def _negative_points(category: FoodCategory, facts: NutritionFacts) -> int:
 
     sugars_thresholds = _SUGARS_G_BEVERAGES if category.is_beverage else _SUGARS_G
     sweeteners = (
-        _NON_NUTRITIVE_SWEETENERS_POINTS
-        if category.is_beverage and facts.has_non_nutritive_sweeteners
-        else 0
+        _NON_NUTRITIVE_SWEETENERS_POINTS if category.is_beverage and facts.has_non_nutritive_sweeteners else 0
     )
     return (
         energy

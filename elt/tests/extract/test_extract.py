@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-import extract
-from extract import (
+from extract import extract
+from extract.extract import (
     CNF_SOURCE,
     KAGGLE_SOURCE,
     OFF_SOURCE,
@@ -78,9 +78,7 @@ class TestCnfArtifacts:
             "NUTRIENT NAME.csv",
         ]
 
-    def test_ignores_files_that_are_not_csv(
-        self, settings: FakeSettings, cnf_directory: Path
-    ) -> None:
+    def test_ignores_files_that_are_not_csv(self, settings: FakeSettings, cnf_directory: Path) -> None:
         _create_file(cnf_directory / "FOOD NAME.csv")
         _create_file(cnf_directory / "README.txt")
 
@@ -104,7 +102,7 @@ class TestCnfArtifacts:
 
         assert artifact.source == CNF_SOURCE
         assert artifact.path == csv_path
-        assert artifact.relative_path == str(Path(CNF_DIRECTORY_NAME) / "FOOD NAME.csv")
+        assert artifact.relative_path == (Path(CNF_DIRECTORY_NAME) / "FOOD NAME.csv").as_posix()
         assert artifact.media_type == "text/csv"
 
     @pytest.mark.parametrize(
@@ -135,19 +133,19 @@ class TestCnfArtifacts:
 
         assert artifact.encoding == "cp1252"
 
+
 class TestKaggleArtifact:
-    def test_describes_recipes_json_artifact(
-        self, settings: FakeSettings, raw_directory: Path
-    ) -> None:
+    def test_describes_recipes_json_artifact(self, settings: FakeSettings, raw_directory: Path) -> None:
         expected_path = raw_directory / KAGGLE_RELATIVE_PATH
 
         (artifact,) = _extract(["kaggle"], settings)
 
         assert artifact.source == KAGGLE_SOURCE
         assert artifact.path == expected_path
-        assert artifact.relative_path == str(KAGGLE_RELATIVE_PATH)
+        assert artifact.relative_path == (KAGGLE_RELATIVE_PATH).as_posix()
         assert artifact.encoding == "utf-8"
         assert artifact.media_type == "application/json"
+
 
 class TestOffArtifact:
     def test_describes_tsv_artifact(self, settings: FakeSettings, off_file: Path) -> None:
@@ -158,15 +156,13 @@ class TestOffArtifact:
         assert artifact.encoding == "utf-8-sig"
         assert artifact.media_type == "text/tab-separated-values"
 
-    def test_uses_path_relative_to_raw_directory_when_inside_it(
-        self, raw_directory: Path
-    ) -> None:
+    def test_uses_path_relative_to_raw_directory_when_inside_it(self, raw_directory: Path) -> None:
         nested_off_file = _create_file(raw_directory / "off" / OFF_FILENAME)
         settings = FakeSettings(raw_directory=raw_directory, off_file=nested_off_file)
 
         (artifact,) = _extract(["off"], settings)
 
-        assert artifact.relative_path == str(Path("off") / OFF_FILENAME)
+        assert artifact.relative_path == (Path("off") / OFF_FILENAME).as_posix()
 
     def test_uses_filename_when_file_is_outside_raw_directory(
         self, raw_directory: Path, tmp_path: Path
@@ -178,18 +174,14 @@ class TestOffArtifact:
 
         assert artifact.relative_path == OFF_FILENAME
 
-    def test_raises_when_file_is_missing(self, raw_directory: Path) -> None:
+    def test_missing_file_is_left_to_the_raw_store(self, raw_directory: Path) -> None:
         missing_off_file = raw_directory / "missing.tsv"
         settings = FakeSettings(raw_directory=raw_directory, off_file=missing_off_file)
 
-        with pytest.raises(FileNotFoundError, match="ELT_OFF_FILE"):
-            _extract(["off"], settings)
+        (artifact,) = _extract(["off"], settings)
 
-    def test_raises_when_path_is_a_directory(self, raw_directory: Path) -> None:
-        settings = FakeSettings(raw_directory=raw_directory, off_file=raw_directory)
+        assert artifact.path == missing_off_file
 
-        with pytest.raises(FileNotFoundError):
-            _extract(["off"], settings)
 
 class TestGetRawArtifacts:
     def test_yields_artifacts_in_requested_source_order(
@@ -205,9 +197,7 @@ class TestGetRawArtifacts:
             CNF_SOURCE,
         ]
 
-    def test_returns_nothing_when_no_source_is_requested(
-        self, settings: FakeSettings
-    ) -> None:
+    def test_returns_nothing_when_no_source_is_requested(self, settings: FakeSettings) -> None:
 
         artifacts = _extract([], settings)
 

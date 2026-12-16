@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import psycopg
 from collections import Counter
 from collections.abc import Iterator
 from typing import Any
+
+import psycopg
 
 from extract.extract import KAGGLE_SOURCE
 from transform.ingredient_identity import ingredient_key
@@ -80,9 +81,7 @@ def recipe_ingredients(raw: dict[str, Any]) -> list[dict[str, str]]:
         original_text = text(original)
         name = text(canonicals[index]) if index < len(canonicals) else original_text
         if name:
-            ingredients.append(
-                {"nom": name, "cle": ingredient_key(name), "texteOriginal": original_text}
-            )
+            ingredients.append({"nom": name, "cle": ingredient_key(name), "texteOriginal": original_text})
     return ingredients
 
 

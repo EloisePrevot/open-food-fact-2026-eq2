@@ -1,0 +1,112 @@
+{
+ "T01": {
+  "valide": "farine.*(tout usage|blanche|bl[ée])|all.purpose flour|^farina$|(wheat|white|plain|unbleached|enriched).*flour",
+  "exclu": "amande|sarrasin|coco|sans gluten|g[âa]teau|gluten.free|almond|coconut",
+  "piege": "amande|almond|sarrasin|buckwheat|coco|g[âa]teau|cake mix|sans gluten|gluten.free"
+ },
+ "T02": {
+  "valide": "beurre d.arachide|peanut butter",
+  "exclu": "biscuit|cookie|bar\\b|barre|cup|chocolat|c[ée]r[ée]ale|creme glac",
+  "piege": "^beurre,? sal[ée]|^beurre de cacao|^beurre$|^salted butter|^arachides? (r[ôo]ties|grill)|noisette"
+ },
+ "T05": {
+  "valide": "\\blait\\b.*(\\d ?%|[ée]cr[ée]m|entier)|^lait$|milk.*\\d ?%|\\d ?%.*milk|\\d percent milk|reduced.fat milk",
+  "exclu": "coco|amande|soya|soy|chocol|malt|poudre|powder|yog|fromage|cheese|d[ée]jeuner|cottage|muffin|pain|g[âa]teau|cr[êe]pe|soupe|sauce",
+  "piege": "coco|amande|almond|soya|soy|concentr[ée]|condens|nourrisson|infant"
+ },
+ "T06": {
+  "valide": "^ail, cru|^ail( frais)?$|garlic, raw",
+  "exclu": "poudre|powder",
+  "piege": "poudre|powder|sel d.ail|garlic salt|pain.*l.ail|garlic bread|marin[ée]|c[ée]sar"
+ },
+ "T10": {
+  "valide": "tomat",
+  "exclu": "ketchup|jus|juice|soup|sauce|p[âa]te|paste|coulis|passata|sun.?dried|s[ée]ch[ée]|cerise|farc|[ée]tuv[ée]e|rouge, m[ûu]re",
+  "piege": "ketchup|jus de|juice|soup|sauce|p[âa]te de|paste"
+ },
+ "T13": {
+  "valide": "huile d.olive|olive oil|aceite de oliva",
+  "exclu": "margarin|vinaigr|mayon|chips|croust|thon|tuna|sardine",
+  "piege": "margarin|vinaigr|canola|olives noires|chips|croust"
+ },
+ "T16": {
+  "valide": "extrait.*vanille|vanille.*extrait|vanilla.*extract|essence.*vanil",
+  "exclu": "yog|th[ée]|\\btea|biscuit|glac",
+  "piege": "yog|sucre vanill|ice cream|glac|prot[ée]in|biscuit|cookie|wafer"
+ },
+ "T19": {
+  "valide": "bouillon.*l[ée]gume|l[ée]gume.*bouillon|vegetable (broth|stock|bouillon)",
+  "exclu": "poulet|boeuf|soupe(?! \\(bouillon)",
+  "piege": "jus de l|vegetable juice|soupe(?! \\(bouillon)|vegetable soup|mac[ée]doine|mixed vegetables|trempette"
+ },
+ "T20": {
+  "valide": "chapelure|bread ?crumb|panko",
+  "exclu": "biscuit|escalope|[ée]tuv|poulet|poisson|pan[ée]",
+  "piege": "craquelin|cracker|biscotte|zwieback|farine|cro[ûu]ton|pain tranch"
+ },
+ "T23": {
+  "valide": "^sel\\b|\\bsalt\\b|fleur de sel",
+  "exclu": "c[ée]leri|ail|garlic|celery|substitut|saveur|aromatis|chips|arachide|peanut|beurre|butter|no salt|unsalted|vinegar",
+  "piege": "sel de c[ée]leri|celery salt|sel d.ail|garlic salt|croust|chips|arachides? sal|substitut"
+ },
+ "X1": {
+  "valide": "pomme.*sucr[ée]e|compote|applesauce|apple sauce",
+  "exclu": "non sucr|sans sucre|unsweet",
+  "piege": "non sucr|sans sucre|unsweet"
+ },
+ "X2": {
+  "valide": "^(mini |petites? |baby )?carot",
+  "exclu": "jus|juice|soup|g[âa]teau|cake|muffin",
+  "piege": "g[âa]teau|cake|muffin"
+ },
+ "X3": {
+  "valide": "^l?.?ail\\b|^garlic\\b|gousses? d.ail",
+  "exclu": "poudre|powder|sel|salt|herbes|bread|pain|sauce|marinade",
+  "piege": "poudre|powder|pain|bread|sel d|salt"
+ },
+ "X5": {
+  "valide": "oeuf|œuf|\\beggs?\\b",
+  "exclu": "chef|muffin|caille|nouille|noodle|chocol|salad|sandwich|roll|p[âa]te",
+  "piege": "muffin|chocol|nouille|noodle"
+ },
+ "X6": {
+  "valide": "b(oe|œ)uf.*hach|ground beef|minced beef",
+  "exclu": "porc|boulette|sauce",
+  "piege": "bouillon|porc|broth"
+ },
+ "X7": {
+  "valide": "beurre.*(sans sel|non sal)|unsalted.*butter|butter.*unsalted",
+  "exclu": "petit.beurre|arachide|peanut",
+  "piege": "^beurre,? sal[ée]|demi.sel|demi.sal|arachide|peanut|milk"
+ },
+ "X8": {
+  "valide": "basmati",
+  "exclu": "curry|pilaf|poulet",
+  "piege": "feuille|paper|farine|harina"
+ },
+ "X9": {
+  "valide": "poitrines? de poulet|chicken breast|poulet.*poitrine",
+  "exclu": "burger|sandwich|lani[èe]re|pan[ée]|nugget",
+  "piege": "burger|pilon|cuisse|aile|fajita|bouillon"
+ },
+ "X10": {
+  "valide": "lait sans lactose|lactose.free.*milk|sin lactosa",
+  "exclu": "yog|fromage|cheese|cr[èe]me",
+  "piege": "yog|fromage"
+ },
+ "X11": {
+  "valide": "^sucre\\b|^(organic |pure |white |granulated |cane |extra fine |powdered |brown |light |dark |golden |raw )*sugar\\b|granulated sugar|sucre de (canne|plantation)|cassonade",
+  "exclu": "sans|free|no ",
+  "piege": "sans sucre|sugar.free|tartinade|croissant"
+ },
+ "X12": {
+  "valide": "^(double acting )?baking powder|^poudre [àa] p[âa]te",
+  "exclu": "",
+  "piege": "biscuit|poisson|pommes"
+ },
+ "X4": {
+  "valide": "^sel\\b|\\bsalt\\b|fleur de sel",
+  "exclu": "c[ée]leri|ail|garlic|celery|substitut|saveur|aromatis|chips|arachide|peanut|beurre|butter|no salt|unsalted|vinegar",
+  "piege": "sel de c[ée]leri|celery salt|sel d.ail|garlic salt|croust|chips|arachides? sal|substitut"
+ }
+}

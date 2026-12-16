@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import hashlib
-import psycopg
 from dataclasses import dataclass
 from typing import Any
+
+import psycopg
 
 
 @dataclass(frozen=True)
@@ -24,7 +25,9 @@ class LoadState:
         return cls(data["version"], data.get("limite"))
 
 
-def requested_state(postgres: psycopg.Connection, raw_source: str, limit: int | None, *extras: str) -> LoadState:
+def requested_state(
+    postgres: psycopg.Connection, raw_source: str, limit: int | None, *extras: str
+) -> LoadState:
     return LoadState(source_version(postgres, raw_source, *extras), limit)
 
 

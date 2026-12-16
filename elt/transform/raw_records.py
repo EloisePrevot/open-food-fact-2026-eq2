@@ -10,7 +10,8 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
 
-from off_storage import ORDINAL_COLUMN, TABLE as OFF_TABLE
+from off_storage import GROUP_COLUMN, ORDINAL_COLUMN
+from off_storage import TABLE as OFF_TABLE
 
 _FETCH_SIZE = 5_000
 _cursor_numbers = count()
@@ -21,9 +22,11 @@ class RawRow:
     artifact_id: int
     ordinal: int
     payload: dict[str, Any]
+    group: int | None = None
 
     def reference(self) -> dict[str, int]:
-        return {"artifactId": self.artifact_id, "ordinal": self.ordinal}
+        reference = {"artifactId": self.artifact_id, "ordinal": self.ordinal}
+        return reference if self.group is None else {**reference, "groupe": self.group}
 
 
 Cleaner = Callable[[RawRow], "dict[str, Any] | None"]
@@ -40,16 +43,26 @@ def iter_raw_rows(postgres: psycopg.Connection, source: str, path_suffix: str = 
         yield RawRow(artifact_id, ordinal, payload)
 
 
-def iter_off_rows(postgres: psycopg.Connection, source: str, countries: tuple[str, ...]) -> Iterator[RawRow]:
+def iter_off_rows(
+    postgres: psycopg.Connection, source: str, countries: tuple[str, ...], groups: list[int] | None = None
+) -> Iterator[RawRow]:
     artifact_id = latest_artifact_id(postgres, source)
     if artifact_id is None:
         return
-    query = sql.SQL("SELECT * FROM {} WHERE countries_tags ILIKE ANY(%s) ORDER BY {}").format(
-        sql.Identifier(OFF_TABLE), sql.Identifier(ORDINAL_COLUMN)
-    )
     patterns = [f"%{country}%" for country in countries]
-    for row in _stream(postgres, query, (patterns,), dict_row):
-        yield RawRow(artifact_id, row.pop(ORDINAL_COLUMN), row)
+    query, parameters = _off_rows_query(patterns, groups)
+    for row in _stream(postgres, query, parameters, dict_row):
+        yield RawRow(artifact_id, row.pop(ORDINAL_COLUMN), row, row.pop(GROUP_COLUMN, None))
+
+
+def _off_rows_query(patterns: list[str], groups: list[int] | None) -> tuple[sql.Composed, tuple]:
+    in_groups = (
+        sql.SQL("") if groups is None else sql.SQL(" AND {} = ANY(%s)").format(sql.Identifier(GROUP_COLUMN))
+    )
+    query = sql.SQL("SELECT * FROM {} WHERE countries_tags ILIKE ANY(%s){} ORDER BY {}").format(
+        sql.Identifier(OFF_TABLE), in_groups, sql.Identifier(ORDINAL_COLUMN)
+    )
+    return query, (patterns,) if groups is None else (patterns, groups)
 
 
 def iter_payloads(postgres: psycopg.Connection, source: str, path_suffix: str) -> Iterator[dict[str, Any]]:

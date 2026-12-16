@@ -3,7 +3,8 @@
 La couche brute est reconstruite à partir des sources, jamais modifiée en place.
 On optimise donc le chargement pour la vitesse :
 
-* tables ``UNLOGGED`` : pas de journal WAL, parfait pour des données rejouables ;
+* tables journalisées : PostgreSQL vide une table ``UNLOGGED`` après un arrêt brusque,
+  et un clone sans fichiers bruts ne pourrait pas la reconstruire ;
 * ``COPY ... FROM STDIN`` au lieu de ``INSERT``, bien plus rapide en masse ;
 * index secondaires créés une seule fois, après le chargement.
 
@@ -19,10 +20,14 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 
 import psycopg
+from psycopg import sql
 
 from extract.extract import OFF_SOURCE
-from off_storage import replace_off_products
+from off_storage import GROUPS_TABLE, store_off_products
+from off_storage import TABLE as OFF_TABLE
 from raw_models import RawArtifact, RawRecord
+
+DURABLE_TABLES = ("raw_artifacts", "raw_records", OFF_TABLE, GROUPS_TABLE)
 
 
 class RawDataStore:
@@ -32,10 +37,10 @@ class RawDataStore:
         self._connection = connection
 
     def initialize_schema(self) -> None:
-        """Crée les tables brutes (UNLOGGED) sans les index secondaires."""
+        """Crée les tables brutes sans les index secondaires et journalise les anciennes."""
         self._connection.execute(
             """
-            CREATE UNLOGGED TABLE IF NOT EXISTS raw_artifacts (
+            CREATE TABLE IF NOT EXISTS raw_artifacts (
                 artifact_id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 source        TEXT        NOT NULL,
                 relative_path TEXT        NOT NULL,
@@ -50,7 +55,14 @@ class RawDataStore:
         )
         self._connection.execute(
             """
-            CREATE UNLOGGED TABLE IF NOT EXISTS raw_records (
+            ALTER TABLE raw_artifacts
+                ADD COLUMN IF NOT EXISTS file_size BIGINT,
+                ADD COLUMN IF NOT EXISTS modified_ns BIGINT;
+            """
+        )
+        self._connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS raw_records (
                 artifact_id    BIGINT NOT NULL REFERENCES raw_artifacts(artifact_id),
                 record_ordinal BIGINT NOT NULL,
                 payload_json   JSONB  NOT NULL,
@@ -59,7 +71,21 @@ class RawDataStore:
             );
             """
         )
+        self._log_unlogged_tables()
         self._connection.commit()
+
+    def _log_unlogged_tables(self) -> None:
+        rows = self._connection.execute(
+            """
+            SELECT relname FROM pg_class
+            WHERE relnamespace = current_schema()::regnamespace
+                AND relpersistence = 'u' AND relname = ANY(%s)
+            ORDER BY array_position(%s, relname::text)
+            """,
+            (list(DURABLE_TABLES), list(DURABLE_TABLES)),
+        ).fetchall()
+        for (table,) in rows:
+            self._connection.execute(sql.SQL("ALTER TABLE {} SET LOGGED").format(sql.Identifier(table)))
 
     def create_indexes(self) -> None:
         """Crée les index secondaires une fois le chargement terminé."""
@@ -82,13 +108,22 @@ class RawDataStore:
         self._connection.commit()
 
     def ingest(self, artifact: RawArtifact, records: Iterable[RawRecord]) -> int | None:
-        """Enregistre un artefact une seule fois par contenu et chemin source."""
+        """Enregistre un artefact une seule fois par contenu et chemin source.
+
+        La taille et la date de modification sont vérifiées avant l'empreinte :
+        un fichier intact n'est même pas relu (13 Go pour Open Food Facts).
+        Dans un clone, les fichiers bruts sont absents : le dump restauré suffit.
+        """
+        if self._restored_without_file(artifact) or self._same_file_on_disk(artifact):
+            return None
         artifact_hash = self._hash_file(artifact)
 
         with self._connection.transaction():
             if self._artifact_exists(artifact, artifact_hash):
+                self._remember_file_stat(artifact, artifact_hash)
                 return None
             artifact_id = self._insert_artifact(artifact, artifact_hash)
+            self._remember_file_stat(artifact, artifact_hash)
             record_count = self._write_records(artifact, artifact_id, records)
             self._connection.execute(
                 "UPDATE raw_artifacts SET record_count = %s WHERE artifact_id = %s",
@@ -96,6 +131,37 @@ class RawDataStore:
             )
 
         return record_count
+
+    def _restored_without_file(self, artifact: RawArtifact) -> bool:
+        if artifact.path.exists():
+            return False
+        known = self._connection.execute(
+            "SELECT 1 FROM raw_artifacts WHERE source = %s AND relative_path = %s LIMIT 1",
+            (artifact.source, artifact.relative_path),
+        ).fetchone()
+        return known is not None
+
+    def _same_file_on_disk(self, artifact: RawArtifact) -> bool:
+        stat = artifact.path.stat()
+        latest = self._connection.execute(
+            """
+            SELECT file_size, modified_ns FROM raw_artifacts
+            WHERE source = %s AND relative_path = %s
+            ORDER BY artifact_id DESC LIMIT 1
+            """,
+            (artifact.source, artifact.relative_path),
+        ).fetchone()
+        return latest == (stat.st_size, stat.st_mtime_ns)
+
+    def _remember_file_stat(self, artifact: RawArtifact, artifact_hash: str) -> None:
+        stat = artifact.path.stat()
+        self._connection.execute(
+            """
+            UPDATE raw_artifacts SET file_size = %s, modified_ns = %s
+            WHERE source = %s AND relative_path = %s AND sha256 = %s
+            """,
+            (stat.st_size, stat.st_mtime_ns, artifact.source, artifact.relative_path, artifact_hash),
+        )
 
     def _artifact_exists(self, artifact: RawArtifact, artifact_hash: str) -> bool:
         existing_artifact = self._connection.execute(
@@ -126,37 +192,35 @@ class RawDataStore:
             ),
         ).fetchone()[0]
 
-    def _write_records(
-        self, artifact: RawArtifact, artifact_id: int, records: Iterable[RawRecord]
-    ) -> int:
+    def _write_records(self, artifact: RawArtifact, artifact_id: int, records: Iterable[RawRecord]) -> int:
         if artifact.source == OFF_SOURCE:
-            return replace_off_products(self._connection, records)
+            return store_off_products(self._connection, records)
         return self._copy_records(artifact_id, records)
 
     def _copy_records(self, artifact_id: int, records: Iterable[RawRecord]) -> int:
         """Charge les enregistrements via COPY FROM STDIN (chemin le plus rapide)."""
         record_count = 0
 
-        with self._connection.cursor() as cursor:
-            with cursor.copy(
+        with (
+            self._connection.cursor() as cursor,
+            cursor.copy(
                 """
                 COPY raw_records (
                     artifact_id, record_ordinal, payload_json, payload_sha256
                 ) FROM STDIN
                 """
-            ) as copy:
-                for record in records:
-                    payload_json = json.dumps(
-                        record.payload,
-                        ensure_ascii=False,
-                        separators=(",", ":"),
-                        allow_nan=False,
-                    )
-                    payload_sha256 = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
-                    copy.write_row(
-                        (artifact_id, record.ordinal, payload_json, payload_sha256)
-                    )
-                    record_count += 1
+            ) as copy,
+        ):
+            for record in records:
+                payload_json = json.dumps(
+                    record.payload,
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                )
+                payload_sha256 = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+                copy.write_row((artifact_id, record.ordinal, payload_json, payload_sha256))
+                record_count += 1
 
         return record_count
 

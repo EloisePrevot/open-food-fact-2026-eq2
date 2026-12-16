@@ -33,7 +33,10 @@ RUN uv sync --project elt --frozen --no-dev
 # Shared embedding model: the Python pipeline indexes with it, the Java API vectorises queries with it.
 ENV FASTEMBED_CACHE_PATH=/app/models \
     EMBEDDING_MODEL_DIRECTORY=/app/models
-RUN /app/elt/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')"
+RUN /app/elt/.venv/bin/python -c "from fastembed import TextEmbedding; [TextEmbedding(name) for name in ('intfloat/multilingual-e5-large', 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')]"
+
+# Cross-encoder the Java API uses to rerank ingredient candidates.
+RUN /app/elt/.venv/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('cross-encoder/mmarco-mMiniLMv2-L12-H384-v1', revision='1427fd652930e4ba29e8149678df786c240d8825', allow_patterns=['tokenizer.json', 'onnx/model.onnx'], cache_dir='/app/models')"
 
 # Offline English→French translation model, baked into the image so the ELT never
 # calls out at runtime (no network, no API key). Download happens at build time only.

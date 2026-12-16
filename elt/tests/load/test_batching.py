@@ -4,7 +4,7 @@ from itertools import count, islice
 
 import pytest
 
-from iterables import batched, capped
+from load.batching import batched, capped
 
 
 class TestBatched:

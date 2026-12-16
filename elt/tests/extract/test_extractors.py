@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from raw_extractors import (
+from extract.raw_extractors import (
     CsvRecordExtractor,
     JsonArrayRecordExtractor,
     TsvRecordExtractor,
@@ -18,9 +18,7 @@ TSV_MEDIA_TYPE = "text/tab-separated-values"
 JSON_MEDIA_TYPE = "application/json"
 
 
-def _make_artifact(
-    path: Path, media_type: str = CSV_MEDIA_TYPE, encoding: str = "utf-8"
-) -> RawArtifact:
+def _make_artifact(path: Path, media_type: str = CSV_MEDIA_TYPE, encoding: str = "utf-8") -> RawArtifact:
     return RawArtifact(
         source="test_source",
         path=path,
@@ -48,9 +46,7 @@ class TestCsvRecordExtractor:
     def extractor(self) -> CsvRecordExtractor:
         return CsvRecordExtractor()
 
-    def test_maps_each_row_to_headers(
-        self, extractor: CsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_maps_each_row_to_headers(self, extractor: CsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "foods.csv", "id,name\n1,Pomme\n2,Poire\n")
 
         records = list(extractor.extract(_make_artifact(path)))
@@ -61,18 +57,14 @@ class TestCsvRecordExtractor:
         ]
         assert _ordinals(records) == [1, 2]
 
-    def test_returns_nothing_for_empty_file(
-        self, extractor: CsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_returns_nothing_for_empty_file(self, extractor: CsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "empty.csv", "")
 
         records = list(extractor.extract(_make_artifact(path)))
 
         assert records == []
 
-    def test_returns_nothing_when_only_headers(
-        self, extractor: CsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_returns_nothing_when_only_headers(self, extractor: CsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "headers.csv", "id,name\n")
 
         records = list(extractor.extract(_make_artifact(path)))
@@ -109,27 +101,21 @@ class TestCsvRecordExtractor:
         with pytest.raises(ValueError, match="broken.csv at record 2"):
             list(extractor.extract(_make_artifact(path)))
 
-    def test_suffixes_duplicate_headers(
-        self, extractor: CsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_suffixes_duplicate_headers(self, extractor: CsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "dupes.csv", "code,code,code\na,b,c\n")
 
         (record,) = extractor.extract(_make_artifact(path))
 
         assert record.payload == {"code": "a", "code_1": "b", "code_2": "c"}
 
-    def test_names_empty_headers_by_position(
-        self, extractor: CsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_names_empty_headers_by_position(self, extractor: CsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "unnamed.csv", "id,,\n1,x,y\n")
 
         (record,) = extractor.extract(_make_artifact(path))
 
         assert record.payload == {"id": "1", "_unnamed_1": "x", "_unnamed_2": "y"}
 
-    def test_decodes_with_artifact_encoding(
-        self, extractor: CsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_decodes_with_artifact_encoding(self, extractor: CsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "cp1252.csv", "nom\nCrème brûlée\n", encoding="cp1252")
 
         (record,) = extractor.extract(_make_artifact(path, encoding="cp1252"))
@@ -142,18 +128,14 @@ class TestTsvRecordExtractor:
     def extractor(self) -> TsvRecordExtractor:
         return TsvRecordExtractor()
 
-    def test_splits_fields_on_tabs(
-        self, extractor: TsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_splits_fields_on_tabs(self, extractor: TsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(tmp_path / "off.tsv", "code\tproduct_name\n123\tLait, entier\n")
 
         (record,) = extractor.extract(_make_artifact(path, TSV_MEDIA_TYPE))
 
         assert record.payload == {"code": "123", "product_name": "Lait, entier"}
 
-    def test_treats_quotes_as_literal_data(
-        self, extractor: TsvRecordExtractor, tmp_path: Path
-    ) -> None:
+    def test_treats_quotes_as_literal_data(self, extractor: TsvRecordExtractor, tmp_path: Path) -> None:
         path = _write_text(
             tmp_path / "quotes.tsv",
             'code\tproduct_name\n1\t"Bio\n2\tSirop "érable"\n',
@@ -207,7 +189,7 @@ class TestJsonArrayRecordExtractor:
     ) -> None:
         path = _write_text(tmp_path / "mixed.json", json.dumps([{"title": "Tarte"}, "oops"]))
 
-        with pytest.raises(ValueError, match="mixed.json at record 2"):
+        with pytest.raises(TypeError, match="mixed.json at record 2"):
             list(extractor.extract(_make_artifact(path, JSON_MEDIA_TYPE)))
 
 

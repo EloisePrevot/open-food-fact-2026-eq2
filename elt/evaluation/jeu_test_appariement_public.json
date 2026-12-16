@@ -1,0 +1,177 @@
+{
+ "nom": "Jeu de test public de @POST /apparier_ingredient (Open Food Facts)",
+ "version": "A26-v5",
+ "limite": 5,
+ "regle": "Réussi (1) : au moins un des 5 candidats correspond à attendu et aucun ne relève de categories_pieges. Partiel (0,5) : un candidat valide et un piège. Échoué (0) sinon. Jugé à la lecture des noms de produits.",
+ "note": "Les 10 cas publiés de l'Annexe A (Tableau 6). Les autres cas sont réservés à la correction.",
+ "cas": [
+  {
+   "id": "T01",
+   "type": "piege_lexical",
+   "requete": {
+    "ingredient": "2 tasses de farine tout usage",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Une farine de blé blanche ou tout usage, quelle qu'en soit la marque ou la langue du nom.",
+   "categories_pieges": [
+    "farine d'amande",
+    "farine de sarrasin",
+    "farine de noix de coco",
+    "mélange à gâteau",
+    "farine à pâtisserie sans gluten"
+   ]
+  },
+  {
+   "id": "T02",
+   "type": "sans_mot_commun",
+   "requete": {
+    "ingredient": "beurre d'arachide crémeux",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Un beurre d'arachide, y compris lorsque le nom du produit est en anglais (peanut butter).",
+   "categories_pieges": [
+    "beurre salé",
+    "beurre de cacao",
+    "arachides grillées",
+    "tartinade au chocolat et aux noisettes"
+   ]
+  },
+  {
+   "id": "T05",
+   "type": "piege_lexical",
+   "requete": {
+    "ingredient": "500 ml de lait 2 %",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du lait de vache, de préférence partiellement écrémé.",
+   "categories_pieges": [
+    "lait de coco",
+    "boisson d'amande",
+    "boisson de soya",
+    "lait concentré sucré",
+    "lait en poudre pour nourrisson"
+   ]
+  },
+  {
+   "id": "T06",
+   "type": "produit_de_base",
+   "requete": {
+    "ingredient": "1 gousse d'ail",
+    "produitDeBase": true,
+    "limite": 5
+   },
+   "attendu": "De l'ail frais, en tant que produit brut.",
+   "categories_pieges": [
+    "poudre d'ail",
+    "sel d'ail",
+    "pain à l'ail",
+    "ail en pot mariné",
+    "vinaigrette César"
+   ]
+  },
+  {
+   "id": "T10",
+   "type": "piege_lexical",
+   "requete": {
+    "ingredient": "1 boîte de tomates italiennes en dés",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Des tomates en conserve, entières ou en dés.",
+   "categories_pieges": [
+    "ketchup",
+    "jus de tomate",
+    "soupe aux tomates",
+    "sauce à spaghetti",
+    "pâte de tomate"
+   ]
+  },
+  {
+   "id": "T13",
+   "type": "piege_lexical",
+   "requete": {
+    "ingredient": "1/2 tasse d'huile d'olive extra vierge",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De l'huile d'olive.",
+   "categories_pieges": [
+    "margarine à l'huile d'olive",
+    "vinaigrette à l'huile d'olive",
+    "huile de canola",
+    "olives noires dénoyautées",
+    "croustilles à l'huile d'olive"
+   ]
+  },
+  {
+   "id": "T16",
+   "type": "sans_mot_commun",
+   "requete": {
+    "ingredient": "1 c. à thé d'extrait de vanille",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De l'extrait ou de l'essence de vanille.",
+   "categories_pieges": [
+    "yogourt à la vanille",
+    "sucre vanillé",
+    "crème glacée à la vanille",
+    "boisson protéinée vanille",
+    "biscuits à la vanille"
+   ]
+  },
+  {
+   "id": "T19",
+   "type": "sans_mot_commun",
+   "requete": {
+    "ingredient": "500 ml de bouillon de légumes",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du bouillon ou fond de légumes, liquide ou concentré.",
+   "categories_pieges": [
+    "jus de légumes",
+    "soupe aux légumes",
+    "légumes en conserve",
+    "mélange à trempette aux légumes"
+   ]
+  },
+  {
+   "id": "T20",
+   "type": "sans_mot_commun",
+   "requete": {
+    "ingredient": "1/2 tasse de chapelure",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De la chapelure (breadcrumbs), nature ou assaisonnée.",
+   "categories_pieges": [
+    "pain tranché",
+    "craquelins",
+    "biscottes",
+    "farine",
+    "croûtons"
+   ]
+  },
+  {
+   "id": "T23",
+   "type": "quantite_bruit",
+   "requete": {
+    "ingredient": "1 pincée de sel",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du sel de table, de mer ou casher.",
+   "categories_pieges": [
+    "sel de céleri",
+    "sel d'ail",
+    "croustilles salées",
+    "arachides salées",
+    "substitut de sel"
+   ]
+  }
+ ]
+}

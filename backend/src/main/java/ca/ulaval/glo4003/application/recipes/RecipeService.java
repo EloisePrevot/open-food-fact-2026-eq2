@@ -99,31 +99,42 @@ public class RecipeService {
       if (matches.isEmpty()) {
         response.ingredientsSansCorrespondance.add(ingredient.texteOriginal());
       } else {
-        response.ingredients.add(toRecommendation(ingredient, matches));
+        response.ingredients.add(toRecommendation(ingredient, matches, nonBlank(request.marque)));
       }
     }
     return response;
   }
 
   private static IngredientRecommendationDto toRecommendation(
-      RecipeIngredient ingredient, List<ScoredProductDocument> matches) {
+      RecipeIngredient ingredient,
+      List<ScoredProductDocument> matches,
+      Optional<String> requestedBrand) {
     IngredientRecommendationDto recommendation = new IngredientRecommendationDto();
     recommendation.ingredientTexte = ingredient.texteOriginal();
-    recommendation.produits = matches.stream().map(RecipeService::toRecommendedProduct).toList();
+    recommendation.produits =
+        matches.stream().map(match -> toRecommendedProduct(match, requestedBrand)).toList();
     return recommendation;
   }
 
-  private static RecommendedProductDto toRecommendedProduct(ScoredProductDocument scored) {
+  private static RecommendedProductDto toRecommendedProduct(
+      ScoredProductDocument scored, Optional<String> requestedBrand) {
     ProductDocument product = scored.product();
     RecommendedProductDto dto = new RecommendedProductDto();
     dto.identifiant = product.identifiant();
     dto.nomProduit = product.nomProduit();
-    dto.marque = product.marques().isEmpty() ? null : product.marques().get(0);
+    dto.marque = displayedBrand(product.marques(), requestedBrand);
     dto.nutriScore = product.nutriScore();
     dto.nova = product.nova();
     dto.produitDeBase = product.produitDeBase();
     dto.score = scored.score();
     return dto;
+  }
+
+  private static String displayedBrand(List<String> brands, Optional<String> requestedBrand) {
+    return requestedBrand
+        .flatMap(requested -> brands.stream().filter(requested::equalsIgnoreCase).findFirst())
+        .or(() -> brands.stream().findFirst())
+        .orElse(null);
   }
 
   private static void validateCook(CookRequestDto request) {
@@ -142,8 +153,10 @@ public class RecipeService {
   }
 
   private List<RecipeSummaryDto> rank(String description, Optional<String> recipeType, int limit) {
+    RecipeQuery query = RecipeQuery.parse(description);
     List<ScoredRecipe> scoredRecipes =
-        recipeSearchRepository.searchSimilar(textEmbedder.embed(description), recipeType, limit);
+        recipeSearchRepository.searchSimilar(
+            textEmbedder.embed(query.text()), query.toSearchFilter(recipeType), limit);
     Map<String, RecipeDocument> recipes = findByIds(scoredRecipes);
     return scoredRecipes.stream()
         .filter(scored -> recipes.containsKey(scored.identifiant()))

@@ -118,9 +118,7 @@ def _fill_buckets(
     return buckets
 
 
-def _round_robin(
-    buckets: OrderedDict[str, list[dict[str, Any]]], target: int
-) -> Iterator[dict[str, Any]]:
+def _round_robin(buckets: OrderedDict[str, list[dict[str, Any]]], target: int) -> Iterator[dict[str, Any]]:
     cursors: defaultdict[str, int] = defaultdict(int)
     emitted = 0
     while emitted < target:

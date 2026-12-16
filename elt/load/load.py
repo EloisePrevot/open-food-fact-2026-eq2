@@ -55,7 +55,7 @@ def export_postgres_sample_database(settings: Settings) -> None:
 def _ingest(data_store: RawDataStore, artifact: RawArtifact) -> int:
     record_count = data_store.ingest(artifact, extractor_for(artifact).extract(artifact))
     if record_count is None:
-        print(f"{artifact.relative_path}: déjà dans PostgreSQL (contenu identique), ignoré")
+        print(f"{artifact.relative_path}: déjà dans PostgreSQL, ignoré")
         return 0
     print(f"{artifact.relative_path}: {record_count} records loaded")
     return record_count
@@ -63,7 +63,9 @@ def _ingest(data_store: RawDataStore, artifact: RawArtifact) -> int:
 
 def _parse_arguments() -> tuple[ArgumentParser, Namespace]:
     parser = ArgumentParser(description="Commandes du pipeline ELT Open Food Facts Québec.")
-    parser.add_argument("--check-connections", action="store_true", help="vérifie PostgreSQL, MongoDB et Qdrant")
+    parser.add_argument(
+        "--check-connections", action="store_true", help="vérifie PostgreSQL, MongoDB et Qdrant"
+    )
     parser.add_argument(
         "--load-raw", choices=(*SUPPORTED_SOURCES, "all"), help="charge les sources brutes dans PostgreSQL"
     )

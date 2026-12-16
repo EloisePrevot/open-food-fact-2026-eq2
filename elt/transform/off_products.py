@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import psycopg
 from collections import Counter
 from collections.abc import Iterator
 from typing import Any
+
+import psycopg
 
 from extract.extract import OFF_SOURCE
 from transform.description_cleaning import clean_name, specific_categories, specific_main_category
@@ -18,8 +19,10 @@ NORTH_AMERICA_COUNTRIES = ("canada", "united-states", "mexico")
 _NUTRIMENT_SUFFIX = "_100g"
 
 
-def off_product_documents(postgres: psycopg.Connection, stats: Counter) -> Iterator[dict[str, Any]]:
-    rows = iter_off_rows(postgres, OFF_SOURCE, NORTH_AMERICA_COUNTRIES)
+def off_product_documents(
+    postgres: psycopg.Connection, stats: Counter, groups: list[int] | None = None
+) -> Iterator[dict[str, Any]]:
+    rows = iter_off_rows(postgres, OFF_SOURCE, NORTH_AMERICA_COUNTRIES, groups)
     return clean_rows(rows, clean_off_product, stats)
 
 

@@ -69,7 +69,9 @@ class ReuseTranslationsTests(unittest.TestCase):
         self.assertEqual(pending, [recipe])
 
     def test_given_added_ingredient_when_reusing_then_it_is_pending(self) -> None:
-        ingredients = english_recipe()["ingredients"] + [{"nom": "egg", "cle": "egg", "texteOriginal": "1 egg"}]
+        ingredients = english_recipe()["ingredients"] + [
+            {"nom": "egg", "cle": "egg", "texteOriginal": "1 egg"}
+        ]
         recipe = english_recipe(ingredients=ingredients)
 
         reused, pending = reuse_translations([recipe], {RECIPE_ID: stored_recipe()})
@@ -95,7 +97,9 @@ class ReuseTranslationsTests(unittest.TestCase):
         self.assertEqual(reused, [])
 
     def test_given_reused_ingredient_when_reusing_then_current_key_is_kept(self) -> None:
-        recipe = english_recipe(ingredients=[{"nom": "sugar", "cle": "sucre-v2", "texteOriginal": "2 cups sugar"}])
+        recipe = english_recipe(
+            ingredients=[{"nom": "sugar", "cle": "sucre-v2", "texteOriginal": "2 cups sugar"}]
+        )
 
         [reused], _ = reuse_translations([recipe], {RECIPE_ID: stored_recipe()})
 

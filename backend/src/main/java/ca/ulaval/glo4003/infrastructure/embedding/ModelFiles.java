@@ -7,29 +7,40 @@ import java.util.stream.Stream;
 
 record ModelFiles(Path model, Path tokenizer) {
 
-  private static final String MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2";
-  private static final String MODEL_FILE = "model_optimized.onnx";
   private static final String TOKENIZER_FILE = "tokenizer.json";
+  private static final String ONNX_FOLDER = "onnx";
 
-  static ModelFiles locate(Path directory) {
+  static ModelFiles locate(Path directory, EmbeddingModel embeddingModel) {
     try (Stream<Path> paths = Files.walk(directory)) {
       Path model =
           paths
-              .filter(ModelFiles::isModelFile)
+              .filter(path -> isModelFile(path, embeddingModel))
               .findFirst()
-              .orElseThrow(() -> missingModel(directory));
-      return new ModelFiles(model, model.resolveSibling(TOKENIZER_FILE));
+              .orElseThrow(() -> missingModel(directory, embeddingModel));
+      return new ModelFiles(model, tokenizerOf(model, embeddingModel));
     } catch (IOException exception) {
       throw new EmbeddingException("Lecture du dossier " + directory + " impossible", exception);
     }
   }
 
-  private static boolean isModelFile(Path path) {
-    return path.getFileName().toString().equals(MODEL_FILE) && path.toString().contains(MODEL_NAME);
+  private static boolean isModelFile(Path path, EmbeddingModel embeddingModel) {
+    return path.endsWith(embeddingModel.fileName())
+        && path.toString().contains(embeddingModel.name())
+        && Files.exists(tokenizerOf(path, embeddingModel));
   }
 
-  private static EmbeddingException missingModel(Path directory) {
+  private static Path tokenizerOf(Path model, EmbeddingModel embeddingModel) {
+    return model.endsWith(Path.of(ONNX_FOLDER, embeddingModel.fileName()))
+        ? model.resolveSibling("..").resolve(TOKENIZER_FILE).normalize()
+        : model.resolveSibling(TOKENIZER_FILE);
+  }
+
+  private static EmbeddingException missingModel(Path directory, EmbeddingModel embeddingModel) {
     return new EmbeddingException(
-        "Modèle " + MODEL_NAME + " introuvable dans " + directory + " (EMBEDDING_MODEL_DIRECTORY)");
+        "Modèle "
+            + embeddingModel.name()
+            + " introuvable dans "
+            + directory
+            + " (EMBEDDING_MODEL_DIRECTORY)");
   }
 }

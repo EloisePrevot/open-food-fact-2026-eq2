@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import psycopg
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import partial
 from typing import Any
+
+import psycopg
 
 from extract.extract import CNF_SOURCE
 from transform.description_cleaning import clean_name
@@ -94,12 +95,8 @@ def load_lookups(postgres: psycopg.Connection) -> CnfLookups:
     return CnfLookups(
         groups=index_by(table("FOOD GROUP"), "FoodGroupID"),
         food_sources=index_by(table("FOOD SOURCE"), "FoodSourceID"),
-        nutrients=nutrients_by_food(
-            table("NUTRIENT AMOUNT"), index_by(table("NUTRIENT NAME"), "NutrientID")
-        ),
-        measures=measures_by_food(
-            table("CONVERSION FACTOR"), index_by(table("MEASURE NAME"), "MeasureID")
-        ),
+        nutrients=nutrients_by_food(table("NUTRIENT AMOUNT"), index_by(table("NUTRIENT NAME"), "NutrientID")),
+        measures=measures_by_food(table("CONVERSION FACTOR"), index_by(table("MEASURE NAME"), "MeasureID")),
         refuse=refuse_by_food(table("REFUSE AMOUNT"), index_by(table("REFUSE NAME"), "RefuseID")),
         yields=yields_by_food(table("YIELD AMOUNT"), index_by(table("YIELD NAME"), "YieldID")),
     )

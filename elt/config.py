@@ -37,7 +37,5 @@ class Settings:
             ),
             mongodb_database=getenv("MONGODB_DATABASE", "open_food_facts"),
             qdrant_url=getenv("QDRANT_URL", "http://localhost:6333"),
-            snapshot_directory=Path(
-                getenv("ELT_SNAPSHOT_DIRECTORY", pipeline_directory / "snapshots")
-            ),
+            snapshot_directory=Path(getenv("ELT_SNAPSHOT_DIRECTORY", pipeline_directory / "snapshots")),
         )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Self
 
 import psycopg
 from pymongo import MongoClient
@@ -34,7 +35,7 @@ class DatabaseConnections:
             postgres=open_postgres_connection(settings),
             mongo_client=mongo_client,
             mongo_database=mongo_client[settings.mongodb_database],
-            qdrant=QdrantClient(url=settings.qdrant_url, timeout=5.0),
+            qdrant=QdrantClient(url=settings.qdrant_url, timeout=5.0, cloud_inference=True),
         )
 
     def verify_connections(self) -> None:
@@ -48,7 +49,7 @@ class DatabaseConnections:
         self.mongo_client.close()
         self.qdrant.close()
 
-    def __enter__(self) -> DatabaseConnections:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *_: object) -> None:

@@ -23,9 +23,10 @@ from pymongo.collection import Collection
 from pymongo.database import Database
 
 from config import Settings
-from extract.extract import CNF_SOURCE, OFF_SOURCE
+from extract.extract import CNF_SOURCE
 from load.mongo_storage import COLLECTIONS
-from off_storage import ORDINAL_COLUMN, TABLE as OFF_TABLE, add_primary_key, recreate_table
+from off_storage import GROUP_COLUMN, ORDINAL_COLUMN, add_primary_key, create_table, table_columns
+from off_storage import TABLE as OFF_TABLE
 from raw_storage import RawDataStore
 from transform.off_products import SOURCE as OFF_DOCUMENT_SOURCE
 from transform.transform import PRODUCT, RECIPE
@@ -104,9 +105,7 @@ def _references(collection: Collection, query: dict[str, Any]) -> Iterable[tuple
         yield reference["artifactId"], reference["ordinal"]
 
 
-def _stage_references(
-    source: psycopg.Connection, table: str, references: Iterable[tuple[int, int]]
-) -> None:
+def _stage_references(source: psycopg.Connection, table: str, references: Iterable[tuple[int, int]]) -> None:
     name = sql.Identifier(table)
     source.execute(
         sql.SQL(
@@ -140,38 +139,32 @@ def _copy_off_products(source: psycopg.Connection, target: psycopg.Connection) -
     if source.execute("SELECT to_regclass(%s)", (OFF_TABLE,)).fetchone()[0] is None:
         return 0
     columns = [
-        name
-        for (name,) in source.execute(
-            """
-            SELECT column_name FROM information_schema.columns
-            WHERE table_schema = current_schema() AND table_name = %s
-            ORDER BY ordinal_position
-            """,
-            (OFF_TABLE,),
-        )
-        if name != ORDINAL_COLUMN
+        name for name in table_columns(source, OFF_TABLE) if name not in (ORDINAL_COLUMN, GROUP_COLUMN)
     ]
-    recreate_table(target, columns)
-    off_artifact = source.execute(
-        "SELECT MAX(artifact_id) FROM raw_artifacts WHERE source = %s", (OFF_SOURCE,)
-    ).fetchone()[0]
+    create_table(target, OFF_TABLE, columns)
+    copied = sql.SQL(", ").join(sql.Identifier(name) for name in [ORDINAL_COLUMN, *columns])
     selection = sql.SQL(
-        "SELECT product.* FROM {table} AS product "
-        "JOIN {references} AS sample ON sample.record_ordinal = product.{ordinal} "
-        "AND sample.artifact_id = {artifact}"
+        "SELECT {copied} FROM {table} AS product "
+        "JOIN {references} AS sample ON sample.record_ordinal = product.{ordinal}"
     ).format(
+        copied=sql.SQL(", ").join(
+            sql.SQL("product.{}").format(sql.Identifier(name)) for name in [ORDINAL_COLUMN, *columns]
+        ),
         table=sql.Identifier(OFF_TABLE),
         references=sql.Identifier(_OFF_REFERENCES),
         ordinal=sql.Identifier(ORDINAL_COLUMN),
-        artifact=sql.Literal(off_artifact),
     )
-    _stream(source, target, selection, sql.SQL("COPY {} FROM STDIN").format(sql.Identifier(OFF_TABLE)))
+    insertion = sql.SQL("COPY {} ({}) FROM STDIN").format(sql.Identifier(OFF_TABLE), copied)
+    _stream(source, target, selection, insertion)
     add_primary_key(target)
     return target.execute(sql.SQL("SELECT count(*) FROM {}").format(sql.Identifier(OFF_TABLE))).fetchone()[0]
 
 
 def _stream(
-    source: psycopg.Connection, target: psycopg.Connection, selection: sql.Composable, insertion: sql.Composable
+    source: psycopg.Connection,
+    target: psycopg.Connection,
+    selection: sql.Composable,
+    insertion: sql.Composable,
 ) -> None:
     copy_out = sql.SQL("COPY ({}) TO STDOUT").format(selection)
     with (

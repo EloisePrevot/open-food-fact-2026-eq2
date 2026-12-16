@@ -4,6 +4,8 @@ import ca.ulaval.glo4003.application.products.ProductRepository;
 import ca.ulaval.glo4003.application.products.model.ProductDocument;
 import ca.ulaval.glo4003.application.search.IngredientSearchRepository;
 import ca.ulaval.glo4003.application.search.TextEmbedder;
+import ca.ulaval.glo4003.application.search.TextReranker;
+import ca.ulaval.glo4003.application.search.model.ProductSearchFilter;
 import ca.ulaval.glo4003.application.search.model.ScoredProduct;
 import ca.ulaval.glo4003.application.shared.InvalidRequestException;
 import ca.ulaval.glo4003.application.shared.NotImplementedException;
@@ -13,29 +15,35 @@ import ca.ulaval.glo4003.ws.api.matching.dto.ContainsResponseDto;
 import ca.ulaval.glo4003.ws.api.matching.dto.IngredientMatchRequestDto;
 import ca.ulaval.glo4003.ws.api.matching.dto.IngredientMatchResponseDto;
 import ca.ulaval.glo4003.ws.api.matching.dto.IngredientMatchResponseDto.IngredientCandidateDto;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public class IngredientMatchingService {
 
-  private static final int OVER_FETCH_FACTOR = 10;
   private static final int MIN_BRAND_QUERY_LENGTH = 2;
   private static final int DEFAULT_BRAND_SUGGESTIONS = 10;
+  static final int RERANKED_CANDIDATES = 30;
 
   private final IngredientSearchRepository ingredientSearchRepository;
   private final ProductRepository productRepository;
   private final TextEmbedder textEmbedder;
+  private final TextReranker textReranker;
 
   public IngredientMatchingService(
       IngredientSearchRepository ingredientSearchRepository,
       ProductRepository productRepository,
-      TextEmbedder textEmbedder) {
+      TextEmbedder textEmbedder,
+      TextReranker textReranker) {
     this.ingredientSearchRepository = ingredientSearchRepository;
     this.productRepository = productRepository;
     this.textEmbedder = textEmbedder;
+    this.textReranker = textReranker;
   }
 
   public IngredientMatchResponseDto matchIngredient(IngredientMatchRequestDto request) {
@@ -53,26 +61,19 @@ public class IngredientMatchingService {
   }
 
   /**
-   * Finds products similar to an ingredient, keeps only those satisfying the hard preferences, and
-   * returns at most {@code limit} of them in similarity order. Over-fetches from the search index
-   * so that filtering still yields results.
+   * Finds products similar to an ingredient among those satisfying the hard preferences, which the
+   * search index applies while searching, then reranks them and returns the best {@code limit}.
    */
   public List<ScoredProductDocument> recommendProducts(
       String ingredient,
       ProductPreferences preferences,
       Optional<Boolean> produitDeBase,
       int limit) {
-    List<ScoredProduct> scoredProducts =
-        ingredientSearchRepository.searchSimilar(
-            textEmbedder.embed(ingredient), produitDeBase, limit * OVER_FETCH_FACTOR);
-    Map<String, ProductDocument> products = findByIds(scoredProducts);
-    return scoredProducts.stream()
-        .filter(scored -> products.containsKey(scored.identifiant()))
-        .map(
-            scored -> new ScoredProductDocument(scored.score(), products.get(scored.identifiant())))
-        .filter(scored -> preferences.accepts(scored.product()))
-        .limit(limit)
-        .toList();
+    String query = IngredientQuery.withoutQuantities(ingredient);
+    List<ProductDocument> candidates =
+        findCandidates(
+            query, preferences.toSearchFilter(produitDeBase), Math.max(limit, RERANKED_CANDIDATES));
+    return rerank(query, candidates).stream().limit(limit).toList();
   }
 
   public BrandSuggestionResponseDto suggestBrands(String query, int limit) {
@@ -88,6 +89,31 @@ public class IngredientMatchingService {
 
   public ContainsResponseDto findProductsContainingIngredient(ContainsRequestDto request) {
     throw new NotImplementedException();
+  }
+
+  private List<ProductDocument> findCandidates(
+      String query, ProductSearchFilter filter, int candidateCount) {
+    List<ScoredProduct> scoredProducts =
+        ingredientSearchRepository.searchSimilar(
+            textEmbedder.embed(query), query, filter, candidateCount);
+    Map<String, ProductDocument> products = findByIds(scoredProducts);
+    return scoredProducts.stream()
+        .map(scored -> products.get(scored.identifiant()))
+        .filter(Objects::nonNull)
+        .toList();
+  }
+
+  private List<ScoredProductDocument> rerank(String query, List<ProductDocument> candidates) {
+    List<Double> scores =
+        textReranker.score(
+            query,
+            candidates.stream()
+                .map(product -> ProductNames.comparableTo(query, product.nomsRecherche()))
+                .toList());
+    return IntStream.range(0, candidates.size())
+        .mapToObj(index -> new ScoredProductDocument(scores.get(index), candidates.get(index)))
+        .sorted(Comparator.comparingDouble(ScoredProductDocument::score).reversed())
+        .toList();
   }
 
   private Map<String, ProductDocument> findByIds(List<ScoredProduct> scoredProducts) {

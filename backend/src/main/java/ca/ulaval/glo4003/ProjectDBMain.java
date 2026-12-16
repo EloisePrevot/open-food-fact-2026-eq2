@@ -6,10 +6,13 @@ import ca.ulaval.glo4003.application.etl.EtlService;
 import ca.ulaval.glo4003.application.matching.IngredientMatchingService;
 import ca.ulaval.glo4003.application.recipes.RecipeService;
 import ca.ulaval.glo4003.application.search.TextEmbedder;
+import ca.ulaval.glo4003.application.search.TextReranker;
 import ca.ulaval.glo4003.infrastructure.documentation.DocumentationConfiguration;
 import ca.ulaval.glo4003.infrastructure.documentation.FileReadmeRepository;
 import ca.ulaval.glo4003.infrastructure.embedding.EmbeddingConfiguration;
+import ca.ulaval.glo4003.infrastructure.embedding.EmbeddingModel;
 import ca.ulaval.glo4003.infrastructure.embedding.OnnxTextEmbedder;
+import ca.ulaval.glo4003.infrastructure.embedding.OnnxTextReranker;
 import ca.ulaval.glo4003.infrastructure.etl.EtlConfiguration;
 import ca.ulaval.glo4003.infrastructure.etl.PythonEtlRunner;
 import ca.ulaval.glo4003.persistence.PersistenceClients;
@@ -32,6 +35,7 @@ import ca.ulaval.glo4003.ws.api.recipe.RecipeResource;
 import ca.ulaval.glo4003.ws.api.recipe.RecipeResourceImpl;
 import ca.ulaval.glo4003.ws.shared.http.CORSResponseFilter;
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.concurrent.Executors;
 import org.eclipse.jetty.server.Server;
 import org.glassfish.hk2.utilities.binding.AbstractBinder;
@@ -59,11 +63,22 @@ public class ProjectDBMain {
     HeartbeatResource heartbeatResource = createHeartbeatResource();
     DataResource dataResource = createDataResource(persistenceClients);
     DocumentationResource documentationResource = createDocumentationResource();
-    TextEmbedder textEmbedder =
-        new OnnxTextEmbedder(EmbeddingConfiguration.fromEnvironment().modelDirectory());
-    RecipeResource recipeResource = createRecipeResource(persistenceClients, textEmbedder);
+    Path modelDirectory = EmbeddingConfiguration.fromEnvironment().modelDirectory();
+    TextEmbedder recipeEmbedder = new OnnxTextEmbedder(modelDirectory, EmbeddingModel.RECIPES);
+    TextEmbedder ingredientEmbedder =
+        new OnnxTextEmbedder(modelDirectory, EmbeddingModel.INGREDIENTS);
+    TextReranker ingredientReranker =
+        new OnnxTextReranker(modelDirectory, EmbeddingModel.INGREDIENT_RERANKER);
+    IngredientMatchingService ingredientMatchingService =
+        new IngredientMatchingService(
+            new QdrantIngredientSearchRepository(persistenceClients),
+            new MongoProductRepository(persistenceClients),
+            ingredientEmbedder,
+            ingredientReranker);
+    RecipeResource recipeResource =
+        createRecipeResource(persistenceClients, recipeEmbedder, ingredientMatchingService);
     IngredientMatchingResource ingredientMatchingResource =
-        createIngredientMatchingResource(persistenceClients, textEmbedder);
+        createIngredientMatchingResource(ingredientMatchingService);
 
     final AbstractBinder binder =
         new AbstractBinder() {
@@ -133,29 +148,22 @@ public class ProjectDBMain {
   }
 
   private static RecipeResource createRecipeResource(
-      PersistenceClients persistenceClients, TextEmbedder textEmbedder) {
+      PersistenceClients persistenceClients,
+      TextEmbedder recipeEmbedder,
+      IngredientMatchingService ingredientMatchingService) {
     LOGGER.info("Setup recipe resource");
-    IngredientMatchingService ingredientMatchingService =
-        new IngredientMatchingService(
-            new QdrantIngredientSearchRepository(persistenceClients),
-            new MongoProductRepository(persistenceClients),
-            textEmbedder);
     return new RecipeResourceImpl(
         new RecipeService(
             new MongoRecipeRepository(persistenceClients),
             new QdrantRecipeSearchRepository(persistenceClients),
             ingredientMatchingService,
-            textEmbedder));
+            recipeEmbedder));
   }
 
   private static IngredientMatchingResource createIngredientMatchingResource(
-      PersistenceClients persistenceClients, TextEmbedder textEmbedder) {
+      IngredientMatchingService ingredientMatchingService) {
     LOGGER.info("Setup ingredient matching resource");
-    return new IngredientMatchingResourceImpl(
-        new IngredientMatchingService(
-            new QdrantIngredientSearchRepository(persistenceClients),
-            new MongoProductRepository(persistenceClients),
-            textEmbedder));
+    return new IngredientMatchingResourceImpl(ingredientMatchingService);
   }
 
   private static void startEtlIfEnabled() {

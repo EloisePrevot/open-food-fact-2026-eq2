@@ -70,5 +70,15 @@ def french_or_english(record: dict[str, Any], field: str) -> str:
     return text(record.get(f"{field}F")) or text(record.get(field))
 
 
-def join_words(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+def join_sentences(*parts: str) -> str:
+    return " ".join(_sentence(part) for part in parts if part.strip())
+
+
+def labelled(label: str, values: list[str]) -> str:
+    kept = list(dict.fromkeys(value for value in values if value))
+    return f"{label}: {', '.join(kept)}" if kept else ""
+
+
+def _sentence(part: str) -> str:
+    stripped = part.strip()
+    return stripped if stripped.endswith((".", "!", "?")) else f"{stripped}."

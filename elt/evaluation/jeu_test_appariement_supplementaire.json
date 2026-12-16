@@ -1,0 +1,173 @@
+{
+ "nom": "Cas supplémentaires de l'équipe pour @POST /apparier_ingredient",
+ "limite": 5,
+ "regle": "Réussi (1) : au moins un des 5 candidats correspond à attendu et aucun ne relève de categories_pieges. Partiel (0,5) : un candidat valide et un piège. Échoué (0) sinon. Jugé à la lecture des noms de produits.",
+ "cas": [
+  {
+   "id": "X1",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "pomme aux sucres",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Une pomme sucrée ou une compote sucrée.",
+   "categories_pieges": [
+    "sans sucres ajoutés"
+   ]
+  },
+  {
+   "id": "X2",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "carotte",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De la carotte.",
+   "categories_pieges": [
+    "gâteau aux carottes"
+   ]
+  },
+  {
+   "id": "X3",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "ail",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De l'ail.",
+   "categories_pieges": [
+    "poudre d'ail",
+    "pain à l'ail"
+   ]
+  },
+  {
+   "id": "X4",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "sel",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du sel.",
+   "categories_pieges": [
+    "sel de céleri"
+   ]
+  },
+  {
+   "id": "X5",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "3 oeufs",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Des oeufs de poule.",
+   "categories_pieges": [
+    "nouilles aux oeufs",
+    "muffin"
+   ]
+  },
+  {
+   "id": "X6",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "1 lb de boeuf haché",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du boeuf haché.",
+   "categories_pieges": [
+    "bouillon de boeuf",
+    "porc"
+   ]
+  },
+  {
+   "id": "X7",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "250 g de beurre non salé",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du beurre sans sel.",
+   "categories_pieges": [
+    "beurre salé",
+    "beurre d'arachide"
+   ]
+  },
+  {
+   "id": "X8",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "1 tasse de riz basmati",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du riz basmati.",
+   "categories_pieges": [
+    "feuille de riz",
+    "farine de riz"
+   ]
+  },
+  {
+   "id": "X9",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "2 poitrines de poulet",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De la poitrine de poulet.",
+   "categories_pieges": [
+    "pilons",
+    "cuisses",
+    "burger"
+   ]
+  },
+  {
+   "id": "X10",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "lait sans lactose",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du lait sans lactose.",
+   "categories_pieges": [
+    "yogourt",
+    "fromage"
+   ]
+  },
+  {
+   "id": "X11",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "1 tasse de sucre",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "Du sucre.",
+   "categories_pieges": [
+    "produit sans sucre",
+    "tartinade"
+   ]
+  },
+  {
+   "id": "X12",
+   "type": "supplementaire",
+   "requete": {
+    "ingredient": "poudre à pâte",
+    "produitDeBase": null,
+    "limite": 5
+   },
+   "attendu": "De la poudre à pâte.",
+   "categories_pieges": [
+    "biscuit",
+    "poisson pané"
+   ]
+  }
+ ]
+}
