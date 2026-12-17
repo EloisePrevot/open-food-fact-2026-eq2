@@ -1,0 +1,28 @@
+info:
+  name: R4 | POST /recette (type seul)
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: http://{{baseUrl}}/recette
+  body:
+    type: json
+    data: |-
+      {"typeRecette": "Dessert", "description": null, "limite": 2}
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const d = res.getBody();
+        test('POST /recette : 200, type Dessert et score null', () => { expect(res.getStatus()).to.equal(200); d.recettes.forEach(r => { expect(r.type).to.include('Dessert'); expect(r.score).to.equal(null); }); });
+        console.log(JSON.stringify(d, null, 2));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -32,7 +32,6 @@ class MongoDataStore:
         self._database[COLLECTIONS[RECIPE]].create_index([("type", ASCENDING)])
         products = self._database[COLLECTIONS[PRODUCT]]
         products.create_index([("source", ASCENDING)])
-        products.create_index([("cles", ASCENDING)])
         products.create_index([("marques", ASCENDING)])
         products.create_index(
             [("codeBarres", ASCENDING)],

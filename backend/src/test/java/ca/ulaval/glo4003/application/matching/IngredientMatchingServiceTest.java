@@ -124,6 +124,28 @@ class IngredientMatchingServiceTest {
   }
 
   @Test
+  void givenSameNameAndBrand_whenMatching_thenOnlyBestOneIsReturned() {
+    List<String> ids = List.of("off:quebon-1", "off:quebon-2", "off:natrel");
+    when(textEmbedder.embed("lait")).thenReturn(VECTOR);
+    when(ingredientSearchRepository.searchSimilar(
+            VECTOR, "lait", ProductSearchFilter.none(), CANDIDATES))
+        .thenReturn(ids.stream().map(id -> new ScoredProduct(id, 0.9, false)).toList());
+    when(productRepository.findByIds(ids))
+        .thenReturn(
+            List.of(
+                milk("off:quebon-1", "Lait 2%", "Québon"),
+                milk("off:quebon-2", "Lait 2 %", "québon"),
+                milk("off:natrel", "Lait 2%", "Natrel")));
+
+    IngredientMatchResponseDto response =
+        ingredientMatchingService.matchIngredient(request("lait", null, LIMIT));
+
+    assertThat(response.candidats)
+        .extracting(candidate -> candidate.identifiant)
+        .containsExactly("off:quebon-1", "off:natrel");
+  }
+
+  @Test
   void givenIngredientWithQuantity_whenMatching_thenOnlyIngredientIsEmbedded() {
     String ingredientWithQuantity = "2 tasses de " + INGREDIENT;
     when(textEmbedder.embed(INGREDIENT)).thenReturn(VECTOR);
@@ -304,5 +326,9 @@ class IngredientMatchingServiceTest {
     request.produitDeBase = produitDeBase;
     request.limite = limit;
     return request;
+  }
+
+  private static ProductDocument milk(String identifier, String name, String brand) {
+    return new ProductDocument(identifier, name, List.of(name), false, "b", 1, List.of(brand));
   }
 }

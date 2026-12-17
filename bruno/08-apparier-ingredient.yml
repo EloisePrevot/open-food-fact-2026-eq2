@@ -1,0 +1,29 @@
+info:
+  name: R4 | POST /apparier_ingredient
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: http://{{baseUrl}}/apparier_ingredient
+  body:
+    type: json
+    data: |-
+      {"ingredient": "500 ml de lait 2 %", "produitDeBase": null, "limite": 2}
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const d = res.getBody();
+        test('POST /apparier_ingredient : 200 et candidats', () => { expect(res.getStatus()).to.equal(200); expect(d.candidats).to.be.an('array').that.is.not.empty; });
+        test('scores décroissants', () => d.candidats.forEach((c, i) => i && expect(c.score).to.be.at.most(d.candidats[i - 1].score)));
+        console.log(JSON.stringify(d, null, 2));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

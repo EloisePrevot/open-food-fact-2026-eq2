@@ -1,0 +1,29 @@
+info:
+  name: R4 | POST /recette (description)
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: http://{{baseUrl}}/recette
+  body:
+    type: json
+    data: |-
+      {"typeRecette": null, "description": "un plat léger à préparer en vingt minutes", "limite": 2}
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const d = res.getBody();
+        test('POST /recette : 200 et scores renseignés', () => { expect(res.getStatus()).to.equal(200); d.recettes.forEach(r => expect(r.score).to.be.a('number')); });
+        if (d.recettes.length) bru.setCollectionVar('idRecette', d.recettes[0].identifiant);
+        console.log(JSON.stringify(d, null, 2));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

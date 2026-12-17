@@ -1,0 +1,35 @@
+info:
+  name: R4 | POST /cuisiner
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: http://{{baseUrl}}/cuisiner
+  body:
+    type: json
+    data: |-
+      {
+        "identifiantRecette": "recipe:d05b7086851f9c45d10cb57e437ea1988e9c21897a26aabffabd4684a1946f07",
+        "marque": null,
+        "nutriScoreMin": null,
+        "novaMax": null,
+        "preferenceProduitDeBase": null,
+        "limiteParIngredient": 1
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const d = res.getBody();
+        test('POST /cuisiner : 200 et ingredients', () => { expect(res.getStatus()).to.equal(200); expect(d.ingredients).to.be.an('array').that.is.not.empty; });
+        console.log(JSON.stringify(d, null, 2));
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

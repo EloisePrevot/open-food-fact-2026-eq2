@@ -16,10 +16,12 @@ import ca.ulaval.glo4003.ws.api.matching.dto.IngredientMatchRequestDto;
 import ca.ulaval.glo4003.ws.api.matching.dto.IngredientMatchResponseDto;
 import ca.ulaval.glo4003.ws.api.matching.dto.IngredientMatchResponseDto.IngredientCandidateDto;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -73,7 +75,7 @@ public class IngredientMatchingService {
     List<ProductDocument> candidates =
         findCandidates(
             query, preferences.toSearchFilter(produitDeBase), Math.max(limit, RERANKED_CANDIDATES));
-    return rerank(query, candidates).stream().limit(limit).toList();
+    return withoutDuplicates(rerank(query, candidates)).stream().limit(limit).toList();
   }
 
   public BrandSuggestionResponseDto suggestBrands(String query, int limit) {
@@ -113,6 +115,14 @@ public class IngredientMatchingService {
     return IntStream.range(0, candidates.size())
         .mapToObj(index -> new ScoredProductDocument(scores.get(index), candidates.get(index)))
         .sorted(Comparator.comparingDouble(ScoredProductDocument::score).reversed())
+        .toList();
+  }
+
+  private static List<ScoredProductDocument> withoutDuplicates(
+      List<ScoredProductDocument> matches) {
+    Set<DisplayedProduct> displayed = new HashSet<>();
+    return matches.stream()
+        .filter(match -> displayed.add(DisplayedProduct.of(match.product())))
         .toList();
   }
 

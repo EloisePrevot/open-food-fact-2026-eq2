@@ -1,8 +1,8 @@
 ## Lancer le projet
 
 - Prérequis : Docker
-- Données : téléchargées depuis la Release GitHub `snapshots`, (`elt/raw/` inutile sauf pour commencé de 0)
-- Premier lancement : ~2-5 min (build des images + restauration PostgreSQL, MongoDB, Qdrant)
+- Données : téléchargées depuis la Release GitHub `snapshots`, (`elt/raw/` inutile sauf pour commencer de 0)
+- Premier lancement : ~10-15 min (build des images + restauration PostgreSQL, MongoDB, Qdrant)
 - Prêt quand `/heartbeat` répond 200
 - API : `http://localhost` (port 80) · Frontend : `http://localhost:8081`
 
@@ -55,7 +55,7 @@ SNAPSHOTS_URL=http://invalid docker compose up -d --build
 
 ```json
 {
-  "indicateursDeQualite": {"NutriScore": 42256, "Nova": 35259, "EcoScore": 16547},
+  "indicateursDeQualite": {"NutriScore": 42266, "Nova": 35259, "EcoScore": 16547},
   "categoriesProduitAlimentaire": {
     "Légumes et produits végétaux": 785,
     "Produits de boulangerie": 441,
@@ -130,22 +130,24 @@ Autres sources :
   "ingredient": "500 ml de lait 2 %",
   "candidats": [
     {
-      "identifiant": "off:0055872025187",
+      "identifiant": "off:0055872021011",
       "nomProduit": "Lait 2%",
-      "score": 0.7905,
-      "produitDeBase": false,
-      "nutriScore": "b",
-      "nova": 1,
-      "marques": ["Québon"]
-    },
-    {
-      "identifiant": "off:0041220667895",
-      "nomProduit": "Reduced fat milk 2%",
-      "score": 0.7729,
+      "score": 0.994975723573783,
       "produitDeBase": false,
       "nutriScore": "b",
       "nova": null,
-      "marques": ["2%"]
+      "marques": []
+    },
+    {
+      "identifiant": "off:0055872024012",
+      "nomProduit": "Lait 2%",
+      "score": 0.994975723573783,
+      "produitDeBase": false,
+      "nutriScore": "b",
+      "nova": 1,
+      "marques": [
+        "Québon"
+      ]
     }
   ]
 }
@@ -166,18 +168,23 @@ Avec description :
 {
   "recettes": [
     {
-      "identifiant": "recipe:7fef2c8a2ec6976017aa76d35d4a3fa70a67343a8ce414dd5a62566d6dc2823c",
-      "nom": "Croustillant Tex-Mex Casserole avec rainure de ranch épicé",
-      "type": ["Déjeuner", "Plat principal", "Accompagnement", "Soupe", "Collation", "Pain"],
-      "nbIngredients": 11,
-      "score": 0.6392
+      "identifiant": "recipe:4979fc2633c10775c3a54cf29f4be3f270fb1a9d7bfe51cc0c2694cb0508f2b7",
+      "nom": "Épinards à citron à la bouche",
+      "type": [
+        "Boisson"
+      ],
+      "nbIngredients": 4,
+      "score": 0.8244488835334778
     },
     {
-      "identifiant": "recipe:620b37473b0d0b74f1686fd33525e70b7bbbdd2ad410d43d18ac333abe1d9ee2",
-      "nom": "Parmesan Polenta crémeux",
-      "type": ["Soupe"],
-      "nbIngredients": 5,
-      "score": 0.6344
+      "identifiant": "recipe:e508ad4d043b45c77696317f452c6c646b65a650afc6815a7c83f6082d3a0b8d",
+      "nom": "Salade de maïs et d'oignon vert",
+      "type": [
+        "Accompagnement",
+        "Boisson"
+      ],
+      "nbIngredients": 8,
+      "score": 0.8217571973800659
     }
   ]
 }
@@ -231,35 +238,35 @@ Type seul:
 {
   "identifiantRecette": "recipe:d05b7086851f9c45d10cb57e437ea1988e9c21897a26aabffabd4684a1946f07",
   "nomRecette": "Tranches de pommes de terre de friteuse d'air avec sauce à tremper",
-  "ingredients": [
-    {
-      "ingredientTexte": "3/4 cup ketchup",
-      "produits": [
+     "ingredients": [
         {
-          "identifiant": "off:0020502161511",
-          "nomProduit": "Spicy jerk ketchup",
-          "marque": null,
-          "nutriScore": "d",
-          "nova": null,
-          "produitDeBase": false,
-          "score": 0.7757
-        }
-      ]
-    },
-    {
-      "ingredientTexte": "1/2 cup beer",
-      "produits": [
+          "ingredientTexte": "3/4 cup ketchup",
+          "produits": [
+            {
+              "identifiant": "cnf:2494",
+              "nomProduit": "Tomates, ketchup (catsup)",
+              "marque": null,
+              "nutriScore": "d",
+              "nova": null,
+              "produitDeBase": true,
+              "score": 0.8353659380362736
+            }
+          ]
+        },
         {
-          "identifiant": "off:9507200193873",
-          "nomProduit": "cerveza",
-          "marque": "cerveza",
-          "nutriScore": null,
-          "nova": null,
-          "produitDeBase": false,
-          "score": 0.8169
-        }
-      ]
-    },
+          "ingredientTexte": "1/2 cup beer",
+          "produits": [
+            {
+              "identifiant": "off:0876976000128",
+              "nomProduit": "Bière Joufflue, Blanche de style belge",
+              "marque": "Archibald",
+              "nutriScore": null,
+              "nova": 3,
+              "produitDeBase": false,
+              "score": 0.3913868141944984
+            }
+          ]
+        },
     "..."
   ],
   "ingredientsSansCorrespondance": []
@@ -270,10 +277,10 @@ Type seul:
 
 ## Échelle des scores de similarité
 
-- Score = similarité cosinus renvoyée par Qdrant, non transformée par le backend
-- Modèle : `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, cosinus)
-- Bornes : -1 à 1 ; plus haut = plus similaire ; listes triées par score décroissant
-- Même échelle pour `/apparier_ingredient`, `/recette` et `/cuisiner`
+- Score = vient du reclasseur qui donne un score pour les ingrédients, vient du modèle e5-large pour les recettes
+- Modèle : On utilise intfloat/multilingual-e5-large pour les recettes et paraphrase-multilingual-MiniLM-L12-v2 pour les ingrédients (trouver les candidats similaires) avec un reclasseur cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+- Bornes : 0 à 1 pour les ingrédients et -1 à 1 pour les recettes, mais en principe elles tombent entre 0,75 et 0,85; plus haut = plus similaire ; listes triées par score décroissant
+- Les routes `/apparier_ingredient` et `/cuisiner` ont la même échelle, mais pas `/recette` qui en a une différente
 - `/recette` : `score` null quand `description` est null
 
 ### Mesures 
@@ -282,45 +289,47 @@ Type seul:
 
 *Note: pour chaque ingrédient, on met le score du meilleur candidat (1er) et du dernier des 5 (5e), soit la plage de scores d'une réponse réelle. Les ingrédients sont les 10 cas publiés du jeu de test sur Brio*
 
-| Ingrédient | 1er | 5e |
-| --- | --- | --- |
-| 2 tasses de farine tout usage | 0.701 | 0.672 |
-| beurre d'arachide crémeux | 0.874 | 0.855 |
-| 500 ml de lait 2 % | 0.791 | 0.734 |
-| 1 gousse d'ail (`produitDeBase` true) | 0.590 | 0.566 |
-| 1 boîte de tomates italiennes en dés | 0.829 | 0.771 |
-| 1/2 tasse d'huile d'olive extra vierge | 0.778 | 0.706 |
-| 1 c. à thé d'extrait de vanille | 0.779 | 0.736 |
-| 500 ml de bouillon de légumes | 0.694 | 0.673 |
-| 1/2 tasse de chapelure | 0.695 | 0.648 |
-| 1 pincée de sel | 0.842 | 0.736 |
+| Ingrédient | 1er    | 5e     |
+| --- |--------|--------|
+| 2 tasses de farine tout usage | 0.960  | 0.798  |
+| beurre d'arachide crémeux | 0.999  | 0.599  |
+| 500 ml de lait 2 % | 0.995  | 0.960  |
+| 1 gousse d'ail (`produitDeBase` true) | 0.927  | 0.100  |
+| 1 boîte de tomates italiennes en dés | 0.959  | 0.369  |
+| 1/2 tasse d'huile d'olive extra vierge | 0.9998 | 0.9985 |
+| 1 c. à thé d'extrait de vanille | 0.9995 | 0.824  |
+| 500 ml de bouillon de légumes | 0.913  | 0.452  |
+| 1/2 tasse de chapelure | 0.512  | 0.044  |
+| 1 pincée de sel | 0.549  | 0.235  |
 
 `/recette`, `limite` 5 :
 
-| Description | 1er | 5e |
-| --- | --- | --- |
-| quelque chose de réconfortant pour un souper d'hiver | 0.623 | 0.605 |
-| un plat léger à préparer en vingt minutes | 0.639 | 0.624 |
-| de quoi recevoir sans passer la journée en cuisine | 0.551 | 0.523 |
-| un dessert au chocolat pour un anniversaire | 0.758 | 0.737 |
+| Description | 1er   | 5e    |
+| --- |-------|-------|
+| quelque chose de réconfortant pour un souper d'hiver | 0.824 | 0.819 |
+| un plat léger à préparer en vingt minutes | 0.824 | 0.818 |
+| de quoi recevoir sans passer la journée en cuisine | 0.801 | 0.790 |
+| un dessert au chocolat pour un anniversaire | 0.843 | 0.829 |
 
 Requêtes sans rapport de sens (1er résultat) :
 
-| Route | Requête | 1er |
-| --- | --- | --- |
-| `/apparier_ingredient` | pneu de voiture | 0.382 |
-| `/apparier_ingredient` | ordinateur portable | 0.476 |
-| `/apparier_ingredient` | billet d'avion | 0.452 |
-| `/apparier_ingredient` | crayon à mine | 0.699 |
-| `/recette` | réparer un pneu de voiture | 0.286 |
-| `/recette` | installer un logiciel sur un ordinateur | 0.229 |
+| Route | Requête | 1er   |
+| --- | --- |-------|
+| `/apparier_ingredient` | pneu de voiture | 0.143 |
+| `/apparier_ingredient` | ordinateur portable | 0.046 |
+| `/apparier_ingredient` | billet d'avion | 0.076 |
+| `/apparier_ingredient` | crayon à mine | 0.479 |
+| `/recette` | réparer un pneu de voiture | 0.760 |
+| `/recette` | installer un logiciel sur un ordinateur | 0.750 |
 
-### Interpretation des scores
+### Interprétation des scores
 
 Nous observons les plages suivantes : 
-- ingrédient 0.57-0.87, 
-- recette 0.52-0.76, 
-- sans rapport < 0.48 (ingrédient, sauf  "crayon à mine" 0.70) et < 0.29 (recette)
-- Écart faible entre le 1er et le 5e (souvent < 0.05)
+- ingrédient 0.51-0.999, 
+- recette 0.790-0.843, 
+- sans rapport < 0.479 pour les ingrédients et autour de 0.75 pour les recettes. On voit que les bons résultats des recettes sont pour la plupart au-dessus de 0.8 ; en dessous, ceci peut être ambigu.
+- L'écart est grand entre le premier et le 5e ingrédient pour faire une bonne sélection, surtout quand les ingrédients n'ont plus de rapport (comme avec ails et ailes)
 
-Puisque les recherches sans rapport sont beaucoup plus failble que celle avec du sens et que l'écart entre le 1er et le 5e est failbe, notre encodage semble bien fonctionner pour retourner les bon items sémantiquement.
+Notre encodage reste élevé pour les choses qui n'ont pas rapport, mais ça ne veut pas dire qu'il ne fonctionne pas, car les choses qui ont rapport sont plus élevées. Le modèle est ainsi, le score se lit mal, il n'est comme pas à l'échelle.
+L'écart entre une vraie demande et une demande sans rapport est petit.
+De plus, lorsque les ingrédients sont ambigus, on ne peut pas toujours s'y fier. Par exemple, quelque chose sans rapport a 0,479, ce qui est proche de 0,512 pour la chapelure.

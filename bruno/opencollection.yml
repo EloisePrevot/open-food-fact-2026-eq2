@@ -22,7 +22,7 @@ request:
     - name: idBrut
       value: A-REMPLACER
     - name: idRecette
-      value: A-REMPLACER
+      value: recipe:7d50244632ed4304d709d50ea96a101709f4c6f7cbf9444f4bcccbc89cc83018
     - name: ingredientContient
       value: lécithine de soja
     - name: off_listes
